@@ -14,7 +14,7 @@ vi.mock('../services/api.js', () => ({
   fetchHistoricalData: vi.fn(),
   fetchWeather: vi.fn(),
 }))
-vi.mock('react-apexcharts', () => ({ default: ({ series }) => <div data-testid="apex-chart">{JSON.stringify(series)}</div> }))
+vi.mock('../components/LineChart.jsx', () => ({ default: ({ series }) => <div data-testid="apex-chart">{JSON.stringify(series)}</div> }))
 
 vi.mock('../contexts/Planning.jsx', () => ({
   usePlanning: () => ({ now: { day: '2026-09-25', weekday: 5, minutes: 602 }, calendars: {} }),
@@ -80,8 +80,10 @@ describe('current data loading states', () => {
     mount(<CurrentView />)
     const rink = await screen.findByRole('link', { name: 'Lodowisko' })
     expect(rink).toHaveAttribute('href', '/pool/ice')
-    await waitFor(() => expect(rink).toHaveTextContent('210'))
-    expect(rink).toHaveTextContent('70%')
+    await waitFor(() => expect(rink).toHaveAccessibleDescription(/210/))
+    expect(rink).toHaveAccessibleDescription(/70%/)
+    expect(rink).toHaveAccessibleDescription(/11 Listopada 28/)
+    expect(rink).toHaveTextContent(/^Lodowisko$/)
     expect(screen.getByText('Łącznie w obiektach 227 osób')).toBeInTheDocument()
   })
 
@@ -108,14 +110,14 @@ describe('current data loading states', () => {
   it('offers a retry when the initial request fails', async () => {
     fetchCurrentData.mockRejectedValue(new Error('Offline'))
     mount(<CurrentView />)
-    expect(await screen.findByRole('alert')).toHaveTextContent('Offline')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Nie udało się pobrać pomiarów.')
     expect(screen.getAllByText('Dane niedostępne')).toHaveLength(2)
     expect(screen.getByRole('button', { name: 'Spróbuj ponownie' })).toBeInTheDocument()
     expect(screen.queryByText(/Łącznie w obiektach/)).not.toBeInTheDocument()
   })
 
   it('keeps cached values while refreshing and marks them stale after failure, then recovers', async () => {
-    client.setQueryData(['current'], CURRENT)
+    client.setQueryData(['current', '2026-09-25'], CURRENT)
     const request = deferred()
     fetchCurrentData.mockReturnValueOnce(request.promise)
     mount(<CurrentView />)

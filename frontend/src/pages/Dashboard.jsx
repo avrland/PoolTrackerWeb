@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import FacilityGrid from '../components/FacilityGrid.jsx'
 import TodayChart from '../components/TodayChart.jsx'
 import HistoricalChart from '../components/HistoricalChart.jsx'
@@ -11,8 +10,6 @@ import FAQ from '../components/FAQ.jsx'
 import CurrentStatus from '../components/CurrentStatus.jsx'
 
 export default function Dashboard() {
-  const [sessionId, setSessionId] = useState(null)
-
   return (
     <>
       {/* Hero Section: Header + Facility Cards */}
@@ -21,11 +18,11 @@ export default function Dashboard() {
           <h2 className="font-headline-lg-mobile md:text-3xl text-2xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-on-surface to-on-surface/70 tracking-tight">
             Stan zajętości obiektów BOSiR
           </h2>
-          <CurrentStatus className="flex mb-1 shrink-0" />
+          <CurrentStatus className="flex min-w-0" />
         </div>
 
         <ErrorBoundary>
-          <FacilityGrid onSessionId={setSessionId} />
+          <FacilityGrid />
         </ErrorBoundary>
       </section>
 
@@ -33,7 +30,7 @@ export default function Dashboard() {
       <section className="flex flex-col gap-stack-lg">
         <div className="glass-panel p-5 md:p-8 flex flex-col gap-6">
           <ErrorBoundary>
-            <TodayChart sessionId={sessionId} />
+            <TodayChart />
           </ErrorBoundary>
         </div>
       </section>

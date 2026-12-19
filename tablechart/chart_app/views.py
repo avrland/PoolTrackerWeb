@@ -1,260 +1,232 @@
-from django.db import connection
-import pandas as pd
-from django.http import JsonResponse
-from datetime import datetime
-from django.core.cache import cache
-import pytz
+"""Public dashboard data and session-bound daily measurement archives."""
+
+import secrets
+from datetime import date, datetime, time, timedelta
+from typing import Any
+
 import requests
 from django.conf import settings
-from django.views.decorators.http import require_GET
+from django.core.cache import cache
+from django.db import DatabaseError, connection
+from django.http import HttpRequest, JsonResponse
+from django.utils.crypto import constant_time_compare
+from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import ensure_csrf_cookie
+from django.views.decorators.http import require_GET
 from django_ratelimit.decorators import ratelimit
 
-def _load_fulldata():
-    """Load historical data from cache or DB fallback."""
-    data = cache.get('fulldata')
-    if not data:
+from .planning import WARSAW
+
+CAPACITIES = {"sport": 120, "family": 150, "small": 30, "ice": 300}
+WEEKDAYS = (
+    ("Monday", "Poniedziałek"), ("Tuesday", "Wtorek"), ("Wednesday", "Środa"),
+    ("Thursday", "Czwartek"), ("Friday", "Piątek"), ("Saturday", "Sobota"),
+    ("Sunday", "Niedziela"),
+)
+FIRST_READING = time(6)
+PLANNED_OPENING = date(2028, 12, 15)
+WEATHER_URL = "https://api.openweathermap.org/data/2.5/weather"
+
+
+def _unavailable() -> JsonResponse:
+    return JsonResponse({"error": "Nie udało się pobrać danych. Spróbuj ponownie."}, status=503)
+
+
+def _count(value: int | None) -> int | None:
+    return value if value is not None and value >= 0 else None
+
+
+def _load_fulldata() -> list[tuple]:
+    data = cache.get("fulldata")
+    if data is None:
         with connection.cursor() as cursor:
             cursor.execute(
                 "SELECT weekday, time, sport, family, small, ice FROM poolstats_history ORDER BY time ASC"
             )
             data = cursor.fetchall()
-        if data:
-            cache.set('fulldata', data)
+        cache.set("fulldata", data, 300)
     return data
 
-def update_chart(request, day):
-    data = _load_fulldata()
-    if not data or len(data) == 0:
-        response_data = {'today': 0, 'date_stat': 0, 'sport_stat' : 0, 'family_stat' : 0, 'small_stat': 0, 'ice_stat': 0}
-        return JsonResponse(response_data)
-    
-    df = pd.DataFrame(data, columns=['weekday', 'time', 'sport', 'family', 'small', 'ice'])
-    weekday_names = {0: "Poniedziałek", 1: "Wtorek", 2: "Środa", 3: "Czwartek", 4: "Piątek", 5: "Sobota", 6: "Niedziela"}
-    weekday_names_en = {0: "Monday", 1: "Tuesday", 2: "Wednesday", 3: "Thursday", 4: "Friday", 5: "Saturday", 6: "Sunday"}
-    df_sunday = df[df['weekday'] == weekday_names_en[day]]
-    time_sunday = df_sunday['time']
-    time_sunday_formatted = [t.strftime("%H:%M") for t in time_sunday]
-    sport = df_sunday['sport']
-    family = df_sunday['family']
-    small = df_sunday['small']
-    response_data = {'today': weekday_names[day], 'date_stat': time_sunday_formatted, 
-                     'sport_stat' : list(sport), 'family_stat' : list(family), 'small_stat': list(small),
-                     'ice_stat': list(df_sunday['ice'])}
-    return JsonResponse(response_data)
 
 @require_GET
-@ratelimit(key='ip', rate='60/m', method='GET', block=True)
-def get_date_data(request):
-    """Fetch occupancy data for a specific date"""
-    session_id = request.headers.get('X-Session-Key') or request.GET.get('session_id')
-    active_session = request.session.session_key
-
-    if not session_id:
-        return JsonResponse({'error': 'Brak autoryzacji'}, status=401)
-
-    if not active_session:
-        return JsonResponse({'error': 'Sesja wygasła'}, status=401)
-
-    if session_id != active_session:
-        return JsonResponse({'error': 'Nieprawidłowa sesja'}, status=403)
-
-    selected_date = request.GET.get('date')
-    
-    if not selected_date:
-        return JsonResponse({'error': 'No date provided'}, status=400)
-    
+def update_chart(request: HttpRequest, day: int) -> JsonResponse:
+    """Return aligned weekday means, indexed from Monday (0) to Sunday (6)."""
+    if not 0 <= day < len(WEEKDAYS):
+        return JsonResponse({"error": "Nieprawidłowy dzień tygodnia."}, status=400)
+    weekday, label = WEEKDAYS[day]
     try:
-        # Parse the selected date
-        pl = pytz.timezone('Europe/Warsaw')
-        selected_datetime = datetime.strptime(selected_date, '%Y-%m-%d')
-        
-        # Set time range from 6 AM through the last evening session
-        start_time = pl.localize(datetime(selected_datetime.year, selected_datetime.month, selected_datetime.day, 6, 0, 0))
-        end_time = pl.localize(datetime(selected_datetime.year, selected_datetime.month, selected_datetime.day, 23, 59, 59))
-        
-        # Query database for the selected date range
+        rows = _load_fulldata()
+    except DatabaseError:
+        return _unavailable()
+
+    series = {f"{pool}_stat": [] for pool in CAPACITIES}
+    times = []
+    for name, slot, *values in rows:
+        if name != weekday or slot is None:
+            continue
+        times.append(slot.isoformat(timespec="minutes"))
+        for counts, value in zip(series.values(), values):
+            counts.append(_count(value))
+    return JsonResponse({"today": label, "date_stat": times, **series})
+
+
+def _measurements(day: date, now: datetime) -> dict[str, Any]:
+    # The PostgreSQL column is TIMESTAMP WITHOUT TIME ZONE, in Warsaw wall time.
+    start = datetime.combine(day, FIRST_READING)
+    local_now = now.replace(tzinfo=None)
+    rows = []
+    if start <= local_now:
+        if day == now.date():
+            end_clause, end = "date <= %s", local_now
+        else:
+            end_clause = "date < %s"
+            end = datetime.combine(day + timedelta(days=1), time.min)
         with connection.cursor() as cursor:
-            sql_query = 'SELECT date, sport, family, small, ice FROM "poolStats" WHERE date >= %s AND date <= %s ORDER BY date ASC'
-            cursor.execute(sql_query, [start_time.strftime('%Y-%m-%d %H:%M:%S'), end_time.strftime('%Y-%m-%d %H:%M:%S')])
-            data = cursor.fetchall()
-        
-        if len(data) == 0:
-            return JsonResponse({
-                'error': 'Brak danych dla wybranej daty.',
-                'date': [],
-                'sport': [],
-                'family': [],
-                'small': [],
-                'ice': [],
-                'lastdate': 'Brak danych',
-                'display_date': selected_datetime.strftime('%d.%m.%Y')
-            })
-        
-        # Process the data
-        df = pd.DataFrame(data, columns=['date', 'sport', 'family', 'small', 'ice'])
-        tz = pytz.timezone('Europe/Warsaw')
-        # Treat naive timestamps from DB as local Warsaw time (no double conversion)
-        date = pd.to_datetime(df['date']).dt.tz_localize(tz, ambiguous='infer')
-        
-        sport = df['sport']
-        family = df['family']
-        small = df['small']
-        ice = df['ice']
-        
-        # Use the parsed datetime series for formatting
-        last_date = date.iloc[-1].strftime('%d.%m.%Y %H:%M')
-        display_date = selected_datetime.strftime('%d.%m.%Y')
-        
-        return JsonResponse({
-            'date': list(date.dt.strftime('%Y-%m-%d %H:%M')),
-            'sport': list(sport),
-            'family': list(family),
-            'small': list(small),
-            'ice': list(ice),
-            'lastdate': last_date,
-            'display_date': display_date
-        })
-    
+            cursor.execute(
+                'SELECT date, sport, family, small, ice FROM "poolStats" '
+                f"WHERE date >= %s AND {end_clause} ORDER BY date ASC",
+                [start, end],
+            )
+            rows = cursor.fetchall()
+
+    series = {pool: [] for pool in CAPACITIES}
+    times = []
+    for stamp, *values in rows:
+        times.append(stamp.isoformat(sep=" ", timespec="minutes"))
+        for counts, value in zip(series.values(), values):
+            counts.append(_count(value))
+    lastdate = rows[-1][0].strftime("%d.%m.%Y %H:%M") if rows else None
+    return {"date": times, "lastdate": lastdate, **series}
+
+
+@never_cache
+@require_GET
+@ratelimit(key="ip", rate="60/m", method="GET", block=True)
+def get_date_data(request: HttpRequest) -> JsonResponse:
+    """Read one calendar day using the proof issued to this browser session."""
+    token = request.headers.get("X-Session-Key")
+    if not token:
+        return JsonResponse({"error": "Brak autoryzacji"}, status=401)
+    expected = request.session.get("chart_token")
+    if not expected:
+        return JsonResponse({"error": "Sesja wygasła"}, status=401)
+    if not constant_time_compare(token, expected):
+        return JsonResponse({"error": "Nieprawidłowa sesja"}, status=403)
+
+    now = datetime.now(WARSAW)
+    value = request.GET.get("date", "")
+    try:
+        day = date.fromisoformat(value)
+        if value != day.isoformat() or day > now.date():
+            raise ValueError
     except ValueError:
-        return JsonResponse({'error': 'Nieprawidłowy format daty'}, status=400)
-    except Exception:
-        return JsonResponse({'error': 'Wystąpił błąd podczas pobierania danych'}, status=500)
+        return JsonResponse({"error": "Nieprawidłowa data."}, status=400)
 
-@ensure_csrf_cookie
-@require_GET
-def api_available_dates_view(request):
-    """Return distinct available dates (YYYY-MM-DD) for day chart datepicker."""
-    with connection.cursor() as cursor:
-        cursor.execute('SELECT DISTINCT DATE(date) AS day FROM "poolStats" ORDER BY day ASC')
-        rows = cursor.fetchall()
-
-    dates = [row[0].strftime('%Y-%m-%d') for row in rows if row and row[0]]
-    return JsonResponse({'dates': dates})
+    try:
+        data = _measurements(day, now)
+    except DatabaseError:
+        return _unavailable()
+    data["display_date"] = day.strftime("%d.%m.%Y")
+    if not data["date"]:
+        data.update(error="Brak danych dla wybranej daty.", lastdate="Brak danych")
+    return JsonResponse(data)
 
 
 @ensure_csrf_cookie
 @require_GET
-def api_current_view(request):
-    """Return current pool occupancy data as JSON for the React SPA frontend."""
-    if not request.session.session_key:
-        request.session.save()
-
-    # Populate fulldata cache so update_chart/stats<day> endpoints work.
-    with connection.cursor() as cursor:
-        cursor.execute(
-            "SELECT weekday, time, sport, family, small, ice FROM poolstats_history ORDER BY time ASC"
-        )
-        fulldata = cursor.fetchall()
-        cache.set('fulldata', fulldata)
-
-    pl = pytz.timezone('Europe/Warsaw')
-    now = datetime.now().astimezone(pl)
-    today = datetime(now.year, now.month, now.day, 6)
-
-    with connection.cursor() as cursor:
-        sql_query = 'SELECT date, sport, family, small, ice FROM "poolStats" WHERE date >= %s ORDER BY date ASC'
-        cursor.execute(sql_query, [today])
-        data = cursor.fetchall()
-
-    if len(data) == 0:
-        return JsonResponse({
-            'date': [],
-            'sport': [],
-            'family': [],
-            'small': [],
-            'ice': [],
-            'lastdate': 'Brak danych z bieżącego dnia.',
-            'lastsport': 0,
-            'lastfamily': 0,
-            'lastsmall': 0,
-            'lastice': 0,
-            'sport_percent': 0,
-            'family_percent': 0,
-            'small_percent': 0,
-            'ice_percent': 0,
-            'session_id': request.session.session_key,
-            'opening': days_until_opening(),
-        })
-
-    df = pd.DataFrame(data, columns=['date', 'sport', 'family', 'small', 'ice'])
-    tz = pytz.timezone('Europe/Warsaw')
-    # Treat naive timestamps from DB as local Warsaw time (no double conversion)
-    date_series = pd.to_datetime(df['date']).dt.tz_localize(tz, ambiguous='infer')
-
-    sport = df['sport']
-    family = df['family']
-    small = df['small']
-    ice = df['ice']
-
-    last_sport = int(sport.iloc[-1])
-    last_family = int(family.iloc[-1])
-    last_small = int(small.iloc[-1])
-    last_ice = int(ice.iloc[-1])
-
-    return JsonResponse({
-        'date': list(date_series.dt.strftime('%Y-%m-%d %H:%M')),
-        'sport': list(sport),
-        'family': list(family),
-        'small': list(small),
-        'ice': list(ice),
-        'lastdate': date_series.iloc[-1].strftime('%d.%m.%Y %H:%M'),
-        'lastsport': last_sport,
-        'lastfamily': last_family,
-        'lastsmall': last_small,
-        'lastice': last_ice,
-        'sport_percent': round((last_sport / 120) * 100),
-        'family_percent': round((last_family / 150) * 100),
-        'small_percent': round((last_small / 30) * 100),
-        'ice_percent': round((last_ice / 300) * 100),
-        'session_id': request.session.session_key,
-        'opening': days_until_opening(),
-    })
+def api_available_dates_view(request: HttpRequest) -> JsonResponse:
+    """List only dates that can actually produce points in the day chart."""
+    now = datetime.now(WARSAW)
+    key = f"available-dates:{now.date()}"
+    dates = cache.get(key)
+    if dates is None:
+        try:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    'SELECT DISTINCT DATE(date) AS day FROM "poolStats" '
+                    'WHERE EXTRACT(HOUR FROM date) >= %s AND date <= %s ORDER BY day ASC',
+                    [FIRST_READING.hour, now.replace(tzinfo=None)],
+                )
+                dates = [row[0].isoformat() for row in cursor.fetchall()]
+        except DatabaseError:
+            return _unavailable()
+        cache.set(key, dates, 300)
+    return JsonResponse({"dates": dates})
 
 
-def days_until_opening():
-    tz = pytz.timezone('Europe/Warsaw')
-    today = datetime.now(tz)
-    target_date = tz.localize(datetime(2028, 12, 15))
-    delta = target_date - today
-    
-    # Return just the days as integer
-    return delta.days
+@never_cache
+@ensure_csrf_cookie
+@require_GET
+def api_current_view(request: HttpRequest) -> JsonResponse:
+    """Return today's raw series without depending on the derived history table."""
+    now = datetime.now(WARSAW)
+    try:
+        data = _measurements(now.date(), now)
+    except DatabaseError:
+        return _unavailable()
 
-API_KEY = settings.OPENWEATHER_API_KEY
-CITY = 'Białystok,pl'
-URL = f'https://api.openweathermap.org/data/2.5/weather?q={CITY}&appid={API_KEY}&units=metric&lang=pl'
+    # Retain the SPA's opaque field name without exposing the HttpOnly cookie.
+    token = request.session.get("chart_token")
+    if not token:
+        token = request.session["chart_token"] = secrets.token_urlsafe(24)
+    data.update(session_id=token, opening=days_until_opening())
+    if not data["date"]:
+        data["lastdate"] = "Brak danych z bieżącego dnia."
+    for pool, capacity in CAPACITIES.items():
+        count = data[pool][-1] if data[pool] else None
+        data[f"last{pool}"] = count
+        data[f"{pool}_percent"] = round(count * 100 / capacity) if count is not None else None
+    return JsonResponse(data)
 
-def get_weather_data():
-    """Fetch weather data for Białystok with 10-minute server-side cache."""
-    # T013: cache weather response to avoid hitting API on every request
-    cache_key = 'weather_data'
-    cached = cache.get(cache_key)
+
+def days_until_opening() -> int:
+    """Return remaining Warsaw calendar days until the planned opening."""
+    return max(0, (PLANNED_OPENING - datetime.now(WARSAW).date()).days)
+
+
+def get_weather_data() -> dict[str, Any] | None:
+    """Load Białystok weather, caching successful responses for ten minutes."""
+    if not settings.OPENWEATHER_API_KEY:
+        return None
+    cached = cache.get("weather_data")
     if cached is not None:
         return cached
     try:
-        response = requests.get(URL, timeout=5)
+        response = requests.get(
+            WEATHER_URL,
+            params={"q": "Białystok,pl", "appid": settings.OPENWEATHER_API_KEY, "units": "metric", "lang": "pl"},
+            timeout=5,
+        )
         response.raise_for_status()
         data = response.json()
+        conditions = data["weather"][0]
+        main = data["main"]
+        if not all(isinstance(conditions[key], str) and conditions[key].strip()
+                   for key in ("description", "icon")):
+            return None
+        if any(type(main[key]) not in (float, int) for key in ("temp", "feels_like", "humidity")):
+            return None
+        if not 0 <= main["humidity"] <= 100:
+            return None
         weather = {
-            'icon': data['weather'][0]['icon'],
-            'description': data['weather'][0]['description'].capitalize(),
-            'temp': round(data['main']['temp']),
-            'feels_like': round(data['main']['feels_like']),
-            'humidity': data['main']['humidity'],
+            "icon": conditions["icon"],
+            "description": conditions["description"].capitalize(),
+            "temp": round(main["temp"]),
+            "feels_like": round(main["feels_like"]),
+            "humidity": main["humidity"],
         }
-        cache.set(cache_key, weather, 600)  # cache for 10 minutes
-        return weather
-    except requests.RequestException:
+    except (requests.RequestException, ValueError, TypeError, KeyError, IndexError, OverflowError):
         return None
+    cache.set("weather_data", weather, 600)
+    return weather
 
 
 @require_GET
-def api_weather_view(request):
-    """Return cached weather data for Białystok as JSON for the React frontend."""
+def api_weather_view(request: HttpRequest) -> JsonResponse:
+    """Return weather independently of measurement availability."""
     weather = get_weather_data()
     if weather is None:
-        return JsonResponse({'error': 'Usługa pogodowa niedostępna'}, status=503)
+        return JsonResponse({"error": "Usługa pogodowa niedostępna"}, status=503)
     response = JsonResponse(weather)
-    response['Cache-Control'] = 'public, max-age=600'
+    response["Cache-Control"] = "public, max-age=600"
     return response

@@ -27,7 +27,7 @@ export default function HowToUse() {
           Wybierz inną datę w kalendarzu, żeby porównać frekwencję z poprzednich dni.
         </li>
       </ul>
-      <p className="text-right mt-4 font-label-caps text-[10px] text-outline-variant tracking-wider">
+      <p className="text-right mt-4 font-label-caps text-[10px] text-outline tracking-wider">
         System monitoringu basenów BOSiR Białystok
       </p>
     </details>

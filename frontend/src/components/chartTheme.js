@@ -8,3 +8,41 @@ export function chartTheme(theme) {
     series: ['#0D6EFD', '#FF771D', '#20C997', '#9333ea'],
   }
 }
+
+/** Shared time and occupancy formatting for the two multi-facility charts. */
+export function dashboardOptions(categories, theme, description, series) {
+  const palette = chartTheme(theme)
+  const fontFamily = 'Inter, system-ui, -apple-system, "Segoe UI", sans-serif'
+  const axisStyle = { fontSize: '11px', colors: palette.muted }
+  const isolated = series.some(line => line.data.some((value, i, data) =>
+    value != null && data[i - 1] == null && data[i + 1] == null))
+  return {
+    chart: {
+      type: 'line', toolbar: { show: false }, zoom: { enabled: false },
+      animations: { enabled: false }, background: 'transparent', foreColor: palette.text, fontFamily,
+      accessibility: { enabled: true, description },
+    },
+    stroke: { curve: 'straight', width: 3 },
+    markers: { size: isolated ? 3 : 0, hover: { size: 5 } },
+    xaxis: {
+      categories, tickAmount: 6,
+      axisBorder: { show: false }, axisTicks: { show: false },
+      labels: { rotate: 0, hideOverlappingLabels: true, style: axisStyle },
+    },
+    yaxis: { min: 0, decimalsInFloat: 0, labels: { style: axisStyle } },
+    legend: {
+      labels: { colors: palette.text },
+      position: 'bottom', horizontalAlign: 'center',
+      fontSize: '12px', fontFamily, fontWeight: 600,
+      itemMargin: { horizontal: 8, vertical: 4 },
+    },
+    colors: palette.series,
+    tooltip: {
+      x: { formatter: (value, { dataPointIndex }) => categories[dataPointIndex] ?? value },
+      y: { formatter: value => value == null ? 'Brak pomiaru' : `${value} os.` },
+      theme,
+    },
+    dataLabels: { enabled: false },
+    grid: { borderColor: palette.grid, strokeDashArray: 4, padding: { left: 8, right: 8 } },
+  }
+}

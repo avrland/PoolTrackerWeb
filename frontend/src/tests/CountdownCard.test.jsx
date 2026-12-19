@@ -66,4 +66,12 @@ describe('CountdownCard', () => {
     // The seconds value will differ
     expect(before).not.toBe(after)
   })
+
+  it('ends at midnight in Warsaw regardless of browser time zone', () => {
+    vi.setSystemTime(new Date('2028-12-14T22:59:59Z'))
+    render(<CountdownCard />)
+    expect(screen.getByText('0h : 0m : 1s')).toBeInTheDocument()
+    act(() => vi.advanceTimersByTime(1000))
+    expect(screen.getByText('Sprawdź informacje o inwestycji')).toBeInTheDocument()
+  })
 })

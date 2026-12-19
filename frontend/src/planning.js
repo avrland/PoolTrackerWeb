@@ -12,12 +12,15 @@ export function warsawNow(now = new Date()) {
 }
 
 export function ageOf(lastdate, now) {
-  const [date, clock] = (lastdate ?? '').split(' ')
+  if (typeof lastdate !== 'string' || !/^\d{2}\.\d{2}\.\d{4} ([01]\d|2[0-3]):[0-5]\d$/.test(lastdate)) return Infinity
+  const [date, clock] = lastdate.split(' ')
   const day = date.split('.').reverse().join('-')
-  if (day !== now.day || !/^\d\d:\d\d$/.test(clock)) return Infinity
+  if (day !== now.day) return Infinity
   const age = now.minutes - Number(clock.slice(0, 2)) * 60 - Number(clock.slice(3))
   return age < 0 ? Infinity : age
 }
+
+export const isCount = value => Number.isSafeInteger(value) && value >= 0
 
 export function people(n) {
   const count = Math.abs(n)
@@ -34,7 +37,7 @@ export function trend(pool, data) {
   const index = dates.indexOf(target.toISOString().slice(0, 16).replace('T', ' '))
   const before = data[pool.id]?.[index]
   const after = data[pool.lastKey]
-  if (!Number.isFinite(before) || !Number.isFinite(after)) return null
+  if (!isCount(before) || !isCount(after)) return null
   const delta = after - before
   return delta ? `${delta > 0 ? '↗ +' : '↘ −'}${people(delta)} w 30 min` : 'Bez zmian od 30 min'
 }
@@ -80,7 +83,7 @@ export function availability(id, now, calendar) {
 
 export function bestPool(pools, data, states) {
   return pools.filter(p => p.id !== 'ice' && states[p.id]?.open && !states[p.id].soon &&
-    Number.isFinite(data?.[p.lastKey]) && data[p.lastKey] >= 0 && data[p.lastKey] < p.capacity)
+    isCount(data?.[p.lastKey]) && data[p.lastKey] < p.capacity)
     .sort((a, b) => data[a.lastKey] / a.capacity - data[b.lastKey] / b.capacity)[0]
 }
 

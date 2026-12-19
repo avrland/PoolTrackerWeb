@@ -1,0 +1,65 @@
+export const POOLS = [
+  {
+    id: 'small',
+    schedule: 'https://miejskoaktywni.pl/kameralna',
+    prices: 'https://miejskoaktywni.pl/cennik-plywalni-kameralnej-1039',
+    label: 'Pływalnia Kameralna',
+    address: 'ul. Mazowiecka 39C',
+    city: '15-302 Białystok',
+    lastKey: 'lastsmall',
+    pctKey: 'small_percent',
+    capacity: 30,
+    image: '/assets/img/small.jpg',
+    mapsUrl: 'https://maps.app.goo.gl/YTTwYV16m3tyxoW76',
+    description: 'Pływalnia Kameralna to przytulny obiekt idealny dla osób szukających spokoju i kameralnej atmosfery podczas treningu.',
+  },
+  {
+    id: 'sport',
+    schedule: 'https://miejskoaktywni.pl/sportowa',
+    prices: 'https://miejskoaktywni.pl/cennik-plywalni-sportowej-1035',
+    label: 'Pływalnia Sportowa',
+    address: 'ul. Włókiennicza 4',
+    city: '15-465 Białystok',
+    lastKey: 'lastsport',
+    pctKey: 'sport_percent',
+    capacity: 120,
+    image: '/assets/img/sport.jpg',
+    mapsUrl: 'https://maps.app.goo.gl/KXXXf2iYu16VJgCz5',
+    description: 'Pływalnia Sportowa BOSiR to nowoczesny kompleks wodny z 25-metrowym basenem sportowym i strefą rekreacyjną.',
+  },
+  {
+    id: 'family',
+    schedule: 'https://miejskoaktywni.pl/rodzinna',
+    prices: 'https://miejskoaktywni.pl/cennik-plywalni-rodzinnej-1018',
+    label: 'Pływalnia Rodzinna',
+    address: 'ul. Stroma 1A',
+    city: '15-661 Białystok',
+    lastKey: 'lastfamily',
+    pctKey: 'family_percent',
+    capacity: 150,
+    image: '/assets/img/family.jpg',
+    mapsUrl: 'https://maps.app.goo.gl/gpSoMPBoRtcT9dw89',
+    description: 'Pływalnia Rodzinna oferuje szeroki wybór atrakcji dla dzieci i dorosłych, w tym zjeżdżalnie i brodziki.',
+  },
+  {
+    id: 'ice',
+    schedule: 'https://miejskoaktywni.pl/lodowisko',
+    prices: 'https://miejskoaktywni.pl/cennik-lodowiska-hali-1046',
+    label: 'Lodowisko',
+    address: 'ul. 11 Listopada 28',
+    city: '15-320 Białystok',
+    lastKey: 'lastice',
+    pctKey: 'ice_percent',
+    capacity: 300,
+    image: '/assets/img/ice.jpg',
+    mapsUrl: 'https://maps.app.goo.gl/WTfr4wwKsGnKtJUQ9',
+    hours: 'Według grafiku ślizgawek',
+    description: 'Sztuczne lodowisko BOSiR zaprasza na ślizgawki ogólnodostępne w sezonie zimowym.',
+  },
+]
+
+export function occupancyColor(percent) {
+  if (percent >= 80) return 'text-occupancy-high'
+  if (percent >= 50) return 'text-occupancy-medium'
+  return 'text-occupancy-low'
+}

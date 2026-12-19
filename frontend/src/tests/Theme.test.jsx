@@ -7,8 +7,12 @@ import DarkModeToggle from '../components/DarkModeToggle.jsx'
 import TodayChart from '../components/TodayChart.jsx'
 import HistoricalChart from '../components/HistoricalChart.jsx'
 
+vi.mock('../contexts/Planning.jsx', () => ({
+  usePlanning: () => ({ now: { day: '2026-05-06', weekday: 3, minutes: 603 } }),
+}))
+
 vi.mock('@tanstack/react-query', () => ({ useQuery: vi.fn() }))
-vi.mock('react-apexcharts', () => ({
+vi.mock('../components/LineChart.jsx', () => ({
   default: ({ options }) => <output data-testid="chart-options">{JSON.stringify(options)}</output>,
 }))
 import { useQuery } from '@tanstack/react-query'
@@ -108,7 +112,7 @@ describe('theme preference', () => {
 
 describe('chart theme changes', () => {
   beforeEach(() => {
-    const daily = { date: ['2026-05-01 08:00'], sport: [5], family: [3], small: [1], lastdate: '01.05.2026 08:00', session_id: 'test' }
+    const daily = { date: ['2026-05-06 08:00'], sport: [5], family: [3], small: [1], lastdate: '06.05.2026 08:00', session_id: 'test' }
     useQuery.mockImplementation(({ queryKey }) => ({
       isLoading: false, isError: false,
       data: queryKey[0] === 'available-dates' ? { dates: ['2026-05-01'] }
@@ -133,7 +137,7 @@ describe('chart theme changes', () => {
   }
 
   it('preserves the selected date through both themes', () => {
-    mount(<TodayChart sessionId="test" />)
+    mount(<TodayChart />)
     const date = screen.getByLabelText('Wybierz datę')
     fireEvent.change(date, { target: { value: '2026-05-01' } })
     checkDarkChart()

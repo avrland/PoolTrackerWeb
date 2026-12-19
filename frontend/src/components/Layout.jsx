@@ -67,8 +67,8 @@ export default function Layout({ children }) {
               Profil na Facebooku
             </a>
           </nav>
-          <p className="text-[11px] text-outline-variant text-center md:text-right font-medium tracking-wide">
-            © 2026 basen.bialystok.pl
+          <p className="text-[11px] text-on-surface-variant text-center md:text-right font-medium tracking-wide">
+            © basen.bialystok.pl
           </p>
         </div>
       </footer>

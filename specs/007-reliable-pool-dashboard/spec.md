@@ -33,6 +33,21 @@
 - Kolektor zapisuje tylko kompletny i poprawny odczyt dla czterech obiektów.
   Nie uzupełnia luk zerami i nie zapisuje limitu miejsc jako liczby osób.
 
+## Planowanie i dostęp do danych
+
+W szczegółach obiektu można wybrać dzień od dziś do szóstego dnia włącznie
+po dzisiejszym oraz pobyt 45, 60 lub 90 minut. Domyślna wizyta trwa godzinę.
+Wybór dnia wizyty jest niezależny od daty archiwum. Podajemy najbliższe
+dostępne godziny z grafiku także wtedy, gdy brakuje próby historycznej.
+Rekomendujemy do dwóch niepokrywających się terminów o najniższej średniej.
+Przy równej średniej pierwszeństwo ma wcześniejsza godzina. Liczba torów
+bez rezerwacji jest dolną granicą dla całego przedziału. Nie oznacza,
+że tor jest pusty ani że ten sam tor jest wolny przez cały czas.
+
+Wykres dnia, wykres średnich i wykres obiektu mają rozwijaną tabelę.
+Eksport CSV powstaje lokalnie z wyświetlanych serii. Wiersz bez pomiaru
+pozostaje pusty w odpowiedniej kolumnie, a zmierzone zero pozostaje zerem.
+
 ## Budżety i weryfikacja
 
 Punkt odniesienia to `0595eb4`. Przed zmianami produkcyjny Vite wygenerował
@@ -48,6 +63,13 @@ wywołaniach z podstawionym kursorem, na rozgrzanym procesie. Celem jest
 brak regresji. Pomiar nie obejmuje PostgreSQL, sieci ani middleware.
 Równoległe widoki mają dzielić jedno żądanie bieżących odczytów. Zmiana
 długości wizyty ma wykorzystywać już pobrany grafik i średnie.
+
+Na czterech przechowanych odpowiedziach grafiku (łącznie 3908 wydarzeń)
+przetworzenie jednego dnia przed zmianą zajmuje lokalnie 3,13 ms
+(mediana 20 prób, bez sieci). Budżet wyliczenia całego tygodnia wynosi
+12 ms w tej samej próbie. Łącznie najwyżej jedno pobranie z BOSiR na
+obiekt w ciągu 10 minut przy kolejnych zmianach dni w tym samym procesie.
+Niedostępny obiekt można ponownie sprawdzić po minucie.
 
 Najpierw odtwarzamy błędy testami. Wymagane jest co najmniej 80% pokrycia
 nowych wykonywalnych linii osobno w React, Django i kolektorze. Sprawdzamy

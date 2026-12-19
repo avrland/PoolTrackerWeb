@@ -5,13 +5,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ThemeProvider } from '../contexts/ThemeContext.jsx'
 import PoolOccupancyChart from '../components/PoolOccupancyChart.jsx'
 import PoolDetails from '../pages/PoolDetails.jsx'
-import { POOLS } from '../components/FacilityGrid.jsx'
+import { POOLS } from '../facilities.js'
 import useCurrentData from '../hooks/useCurrentData.js'
 
 const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 
 const chart = vi.hoisted(() => vi.fn())
-vi.mock('react-apexcharts', () => ({ default: (props) => {
+vi.mock('../components/LineChart.jsx', () => ({ default: (props) => {
   chart(props)
   return <div data-testid="pool-chart" />
 } }))
@@ -111,5 +111,22 @@ describe('PoolDetails chart placement', () => {
     expect(screen.getAllByRole('link', { current: 'page' })).toHaveLength(1)
     expect(screen.getByRole('navigation')).toHaveTextContent('Sportowa')
     expect(screen.getByText('Godziny otwarcia')).toBeInTheDocument()
+  })
+
+  it('does not present missing or invalid values in the navigation or summary', () => {
+    useCurrentData.mockReturnValue({
+      hasCurrentData: true, status: 'live', data: { ...data, lastsmall: -1, small_percent: -3 },
+    })
+    renderDetails()
+    expect(screen.getByRole('navigation')).not.toHaveTextContent('-3%')
+    expect(screen.queryByText('Aktualne obłożenie')).not.toBeInTheDocument()
+  })
+
+  it('labels stale occupancy and keeps old percentages out of the navigation', () => {
+    useCurrentData.mockReturnValue({ data, hasCurrentData: true, status: 'stale', freshness: 'Pomiar z 8:05' })
+    renderDetails()
+    expect(screen.getByRole('navigation')).not.toHaveTextContent('10%')
+    expect(screen.getByText('Ostatnie obłożenie')).toBeInTheDocument()
+    expect(screen.getByText('Pomiar z 8:05')).toBeInTheDocument()
   })
 })

@@ -2,7 +2,7 @@ import json
 from datetime import time
 from unittest.mock import patch
 
-from django.test import SimpleTestCase
+from django.test import RequestFactory, SimpleTestCase
 
 from . import views
 
@@ -15,13 +15,14 @@ class RinkHistoryTests(SimpleTestCase):
             ("Tuesday", time(10), 4, 5, 6, 90),
             ("Monday", time(11), 7, 8, 9, 210),
         ]
-        data = json.loads(views.update_chart(None, 0).content)
+        data = json.loads(views.update_chart(RequestFactory().get("/"), 0).content)
         self.assertEqual(data["ice_stat"], [0, 210])
         self.assertEqual(data["date_stat"], ["10:00", "11:00"])
 
     @patch.object(views, "_load_fulldata", return_value=[])
-    def test_empty_history_uses_the_same_sentinel_for_all_facilities(self, load):
-        data = json.loads(views.update_chart(None, 0).content)
+    def test_empty_history_uses_the_same_empty_series_for_all_facilities(self, load):
+        data = json.loads(views.update_chart(RequestFactory().get("/"), 0).content)
+        self.assertEqual(data["ice_stat"], [])
         self.assertEqual(data["ice_stat"], data["sport_stat"])
 
 
@@ -55,7 +56,6 @@ class PlanningTests(SimpleTestCase):
         ])
 
     def test_invalid_comparison_dates(self):
-        from django.test import RequestFactory
         from .planning import typical
 
         for value in ["", "invalid", "9999-12-31", "0001-01-01"]:
