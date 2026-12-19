@@ -8,7 +8,8 @@ export default function useCurrentData({ enabled = true } = {}) {
     refetchInterval: 5 * 60 * 1000,
     enabled,
   })
-  const hasCurrentData = Boolean(query.data?.lastdate)
+  // The API also fills lastdate with a message when there are no measurements.
+  const hasCurrentData = Boolean(query.data?.lastdate) && query.data.date?.length !== 0
   const status = hasCurrentData
     ? (query.isError ? 'stale' : 'live')
     : (query.isPending || query.isLoading ? 'loading' : 'unavailable')

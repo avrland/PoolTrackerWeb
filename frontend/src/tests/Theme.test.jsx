@@ -121,7 +121,7 @@ describe('chart theme changes', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Przełącz na tryb ciemny' }))
     const chart = options()
     expect(chart.tooltip.theme).toBe('dark')
-    expect(chart.colors).toEqual(['#60a5fa', '#fb923c', '#34d399'])
+    expect(chart.colors).toEqual(['#60a5fa', '#fb923c', '#34d399', '#c084fc'])
     expect(chart.chart.foreColor).toBe('#c1c6d6')
     expect(chart.legend.labels.colors).toBe('#c1c6d6')
     expect(chart.xaxis.labels.style.colors).toBe('#8b90a0')
@@ -129,7 +129,7 @@ describe('chart theme changes', () => {
     expect(chart.grid.borderColor).toBe('#414754')
     fireEvent.click(screen.getByRole('button', { name: 'Przełącz na tryb jasny' }))
     expect(options().tooltip.theme).toBe('light')
-    expect(options().colors).toEqual(['#0D6EFD', '#FF771D', '#20C997'])
+    expect(options().colors).toEqual(['#0D6EFD', '#FF771D', '#20C997', '#9333ea'])
   }
 
   it('preserves the selected date through both themes', () => {

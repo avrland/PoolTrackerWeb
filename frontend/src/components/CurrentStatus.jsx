@@ -8,7 +8,7 @@ export default function CurrentStatus({ showTotal = false, className = '' }) {
   const label = status === 'loading' ? 'Ładowanie danych'
     : status === 'unavailable' ? 'Dane niedostępne'
     : status === 'stale' ? (showTotal ? `Ostatnio: ${total} osób · Dane nieaktualne` : 'Dane nieaktualne')
-    : showTotal ? `Teraz pływa łącznie ${total} osób` : 'LIVE'
+    : showTotal ? `Łącznie w obiektach ${total} osób` : 'LIVE'
 
   return (
     <div

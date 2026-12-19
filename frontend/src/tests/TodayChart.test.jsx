@@ -10,7 +10,7 @@ vi.mock('@tanstack/react-query', () => ({
 
 // Mock ApexCharts to avoid canvas issues in test environment
 vi.mock('react-apexcharts', () => ({
-  default: () => <div data-testid="apex-chart" />,
+  default: ({ series }) => <div data-testid="apex-chart">{JSON.stringify(series)}</div>,
 }))
 
 import { useQuery } from '@tanstack/react-query'
@@ -44,6 +44,15 @@ describe('TodayChart', () => {
     mockUseQueryMap()
   })
 
+  it('uses the rink measurements for the displayed day, including zeros', () => {
+    mockUseQueryMap({ date: { data: { ...MOCK_DATA, ice: [5, 0, 210] } } })
+    render(<TodayChart sessionId="abc" />)
+    const series = () => JSON.parse(screen.getByTestId('apex-chart').textContent)
+    expect(series()).toContainEqual({ name: 'Lodowisko', data: [0, 0, 0] })
+    fireEvent.change(screen.getByLabelText('Wybierz datę'), { target: { value: AVAILABLE_DATES[0] } })
+    expect(series()).toContainEqual({ name: 'Lodowisko', data: [5, 0, 210] })
+  })
+
   it('renders a date input with type="date"', () => {
     render(<TodayChart sessionId="abc" />)
     expect(document.querySelector('input[type="date"]')).toBeInTheDocument()
@@ -71,7 +80,10 @@ describe('TodayChart', () => {
     const input = document.querySelector('input[type="date"]')
     fireEvent.change(input, { target: { value: AVAILABLE_DATES[0] } })
     const btn = screen.getByRole('button', { name: /dzisiaj/i })
+    fireEvent.change(input, { target: { value: '2026-05-03' } })
+    expect(screen.getByRole('alert')).toBeInTheDocument()
     fireEvent.click(btn)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /dzisiaj/i })).not.toBeInTheDocument()
   })
 
@@ -123,7 +135,7 @@ describe('TodayChart', () => {
     render(<TodayChart sessionId="abc" />)
     const input = document.querySelector('input[type="date"]')
     fireEvent.change(input, { target: { value: '2026-05-03' } })
-    expect(screen.getByText(/nie ma danych w bazie/i)).toBeInTheDocument()
+    expect(screen.getByText(/Brak danych z dnia 03\.05\.2026/i)).toBeInTheDocument()
   })
 })
 

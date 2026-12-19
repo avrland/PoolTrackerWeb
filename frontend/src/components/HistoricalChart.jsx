@@ -97,6 +97,7 @@ export default function HistoricalChart() {
         { name: 'Pływalnia Sportowa', data: filteredSport },
         { name: 'Pływalnia Rodzinna', data: filteredFamily },
         { name: 'Pływalnia Kameralna', data: filteredSmall },
+        { name: 'Lodowisko', data: validIndices.map((i) => data.ice_stat?.[i] ?? null) },
       ]
 
   return (

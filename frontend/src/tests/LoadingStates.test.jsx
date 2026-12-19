@@ -14,7 +14,7 @@ vi.mock('../services/api.js', () => ({
   fetchHistoricalData: vi.fn(),
   fetchWeather: vi.fn(),
 }))
-vi.mock('react-apexcharts', () => ({ default: () => <div data-testid="apex-chart" /> }))
+vi.mock('react-apexcharts', () => ({ default: ({ series }) => <div data-testid="apex-chart">{JSON.stringify(series)}</div> }))
 
 const CURRENT = {
   lastdate: '25.09.2026 10:00', session_id: 'session',
@@ -54,30 +54,43 @@ describe('current data loading states', () => {
     expect(screen.getAllByText('Ładowanie danych')).toHaveLength(2)
     expect(screen.getAllByRole('heading', { level: 3 })).toHaveLength(4)
     expect(screen.getByRole('region', { name: 'Kafelki obiektów' })).toHaveAttribute('aria-busy', 'true')
-    expect(screen.queryByText(/Teraz pływa/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Łącznie w obiektach/)).not.toBeInTheDocument()
     expect(screen.queryByText('LIVE')).not.toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: /Szczegóły/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link')).not.toBeInTheDocument()
     await act(async () => request.resolve(CURRENT))
-    expect(await screen.findByText('Teraz pływa łącznie 17 osób')).toBeInTheDocument()
+    expect(await screen.findByText('Łącznie w obiektach 17 osób')).toBeInTheDocument()
     expect(screen.getByText('LIVE')).toBeInTheDocument()
-    expect(screen.getAllByRole('link', { name: /Szczegóły/ })).toHaveLength(3)
+    expect(screen.getAllByRole('link')).toHaveLength(4)
     expect(fetchCurrentData).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows live rink occupancy and links to its statistics', async () => {
+    fetchCurrentData.mockResolvedValue({ ...CURRENT, lastice: 210, ice_percent: 70 })
+    mount(<CurrentView />)
+    const rink = await screen.findByRole('link', { name: 'Lodowisko' })
+    expect(rink).toHaveAttribute('href', '/pool/ice')
+    expect(rink).toHaveTextContent('210')
+    expect(rink).toHaveTextContent('70%')
+    expect(screen.getByText('Łącznie w obiektach 227 osób')).toBeInTheDocument()
   })
 
   it('shows a real zero only after a valid response', async () => {
     fetchCurrentData.mockResolvedValue({ ...CURRENT, lastsport: 0, lastfamily: 0, lastsmall: 0 })
     mount(<CurrentView />)
-    expect(await screen.findByText('Teraz pływa łącznie 0 osób')).toBeInTheDocument()
+    expect(await screen.findByText('Łącznie w obiektach 0 osób')).toBeInTheDocument()
     expect(screen.getByText('LIVE')).toBeInTheDocument()
   })
 
-  it('does not mark an empty response as live', async () => {
-    fetchCurrentData.mockResolvedValue({ lastdate: null })
+  it.each([
+    { lastdate: null },
+    { ...CURRENT, lastdate: 'Brak danych z bieżącego dnia.', date: [] },
+  ])('does not mark an empty response as live', async (response) => {
+    fetchCurrentData.mockResolvedValue(response)
     mount(<CurrentView />)
     expect(await screen.findAllByText('Dane niedostępne')).toHaveLength(2)
     expect(screen.getByText('Brak danych z bieżącego dnia.')).toBeInTheDocument()
     expect(screen.queryByText('LIVE')).not.toBeInTheDocument()
-    expect(screen.queryByText(/Teraz pływa/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Łącznie w obiektach/)).not.toBeInTheDocument()
   })
 
   it('offers a retry when the initial request fails', async () => {
@@ -86,7 +99,7 @@ describe('current data loading states', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Offline')
     expect(screen.getAllByText('Dane niedostępne')).toHaveLength(2)
     expect(screen.getByRole('button', { name: 'Spróbuj ponownie' })).toBeInTheDocument()
-    expect(screen.queryByText(/Teraz pływa/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Łącznie w obiektach/)).not.toBeInTheDocument()
   })
 
   it('keeps cached values while refreshing and marks them stale after failure, then recovers', async () => {
@@ -96,16 +109,16 @@ describe('current data loading states', () => {
     mount(<CurrentView />)
     let refresh
     act(() => { refresh = client.invalidateQueries({ queryKey: ['current'] }) })
-    expect(screen.getByText('Teraz pływa łącznie 17 osób')).toBeInTheDocument()
+    expect(screen.getByText('Łącznie w obiektach 17 osób')).toBeInTheDocument()
     expect(screen.queryByText('Ładowanie zajętości obiektów')).not.toBeInTheDocument()
     await act(async () => { request.reject(new Error('Offline')); await refresh })
     expect(await screen.findByText('Ostatnio: 17 osób · Dane nieaktualne')).toBeInTheDocument()
     expect(screen.getByText('Dane nieaktualne')).toBeInTheDocument()
     expect(screen.queryByText('LIVE')).not.toBeInTheDocument()
-    expect(screen.getAllByRole('link', { name: /Szczegóły/ })).toHaveLength(3)
+    expect(screen.getAllByRole('link')).toHaveLength(4)
     fetchCurrentData.mockResolvedValue({ ...CURRENT, lastsport: 13 })
     await act(async () => { await client.invalidateQueries({ queryKey: ['current'] }) })
-    expect(await screen.findByText('Teraz pływa łącznie 18 osób')).toBeInTheDocument()
+    expect(await screen.findByText('Łącznie w obiektach 18 osób')).toBeInTheDocument()
     expect(screen.getByText('LIVE')).toBeInTheDocument()
   })
 })
@@ -142,6 +155,16 @@ describe('weather and history', () => {
     expect(await screen.findByText('Brak danych historycznych dla tego dnia.')).toBeInTheDocument()
     expect(chartArea).toHaveClass('h-[280px]')
     expect(screen.queryByTestId('apex-chart')).not.toBeInTheDocument()
+  })
+
+  it('aligns rink averages with the visible hours', async () => {
+    fetchHistoricalData.mockResolvedValue({
+      date_stat: ['05:45', '06:00', '06:15'], ice_stat: [10, 0, 40],
+      sport_stat: [1, 2, 3], family_stat: [2, 3, 4], small_stat: [3, 4, 5],
+    })
+    mount(<HistoricalChart />)
+    const chart = await screen.findByTestId('apex-chart')
+    expect(JSON.parse(chart.textContent)).toContainEqual({ name: 'Lodowisko', data: [0, 40] })
   })
 
   it('keeps historical data visible after a refresh error', async () => {

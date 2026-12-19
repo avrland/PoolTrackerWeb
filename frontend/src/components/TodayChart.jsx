@@ -7,7 +7,7 @@ import { fetchAvailableDates, fetchDateData } from '../services/api.js'
 import useCurrentData from '../hooks/useCurrentData.js'
 import { ChartSkeleton } from './Skeleton.jsx'
 
-const todayStr = () => new Date().toISOString().slice(0, 10)
+const todayStr = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Warsaw' })
 
 const CHART_OPTIONS = (categories, theme, palette) => ({
   chart: {
@@ -67,9 +67,10 @@ function formatDatePL(dateStr) {
 export default function TodayChart({ sessionId }) {
   const { theme } = useTheme()
   const palette = chartTheme(theme)
-  const [selectedDate, setSelectedDate] = useState(todayStr())
+  const today = todayStr()
+  const [selectedDate, setSelectedDate] = useState(today)
   const [dateError, setDateError] = useState('')
-  const isToday = selectedDate === todayStr()
+  const isToday = selectedDate === today
 
   const todayQuery = useCurrentData({ enabled: isToday })
 
@@ -93,13 +94,16 @@ export default function TodayChart({ sessionId }) {
   const { data, isLoading, isError } = isToday ? todayQuery : dateQuery
 
   const chartTitle = isToday ? 'Dzisiaj' : formatDatePL(selectedDate)
-  const today = todayStr()
   const minAvailableDate = availableDates.length > 0 ? availableDates[0] : undefined
-  const maxAvailableDate = availableDates.length > 0 ? availableDates[availableDates.length - 1] : today
 
   function handleDateChange(e) {
     const nextDate = e.target.value
     if (!nextDate) return
+
+    if (nextDate !== today && !availableDatesQuery.data) {
+      setDateError(availableDatesQuery.isError ? 'Nie udało się pobrać listy dostępnych dni.' : 'Trwa pobieranie dostępnych dni. Spróbuj za chwilę.')
+      return
+    }
 
     if (nextDate === today || availableDateSet.has(nextDate)) {
       setDateError('')
@@ -107,10 +111,11 @@ export default function TodayChart({ sessionId }) {
       return
     }
 
-    setDateError('Wybrany dzień nie ma danych w bazie.')
+    setDateError(`Brak danych z dnia ${nextDate.split('-').reverse().join('.')}. Wykres pozostaje bez zmian.`)
   }
 
   function handleTodayClick() {
+    setDateError('')
     setSelectedDate(todayStr())
   }
 
@@ -120,14 +125,16 @@ export default function TodayChart({ sessionId }) {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex justify-between items-center pb-2">
-        <span className="font-headline-sm text-lg text-on-surface font-semibold">{chartTitle}</span>
-        <div className="flex items-center gap-2">
+      <div className="flex flex-col gap-2 sm:flex-row sm:justify-between sm:items-center pb-2">
+        <h3 className="font-headline-sm text-lg text-on-surface font-semibold">
+          Liczba osób <span className="block text-sm font-medium text-on-surface-variant">{chartTitle}</span>
+        </h3>
+        <div className="flex flex-wrap items-center gap-2">
           {!isToday && (
             <button
               type="button"
               onClick={handleTodayClick}
-              className="px-3 py-1 bg-primary/10 text-primary rounded-lg text-sm font-semibold hover:bg-primary/20 transition-colors"
+              className="px-3 py-2 bg-primary/10 text-primary rounded-lg text-sm font-semibold hover:bg-primary/20 transition-colors"
             >
               Dzisiaj
             </button>
@@ -137,7 +144,7 @@ export default function TodayChart({ sessionId }) {
               type="date"
               value={selectedDate}
               min={minAvailableDate}
-              max={maxAvailableDate}
+              max={today}
               onChange={handleDateChange}
               list="available-chart-days"
               className="flex items-center gap-2 px-4 py-2 bg-surface-control/50 hover:bg-surface-control border border-outline-variant/30 rounded-xl text-sm font-medium transition-colors shadow-sm cursor-pointer"
@@ -153,7 +160,7 @@ export default function TodayChart({ sessionId }) {
       </div>
 
       {dateError && (
-        <div className="text-error text-xs font-medium">
+        <div role="alert" className="text-error text-sm font-medium">
           {dateError}
         </div>
       )}
@@ -179,6 +186,7 @@ export default function TodayChart({ sessionId }) {
           { name: 'Pływalnia Sportowa', data: data.sport },
           { name: 'Pływalnia Rodzinna', data: data.family },
           { name: 'Pływalnia Kameralna', data: data.small },
+          { name: 'Lodowisko', data: data.ice },
         ]
         return (
           <div className="h-full relative">

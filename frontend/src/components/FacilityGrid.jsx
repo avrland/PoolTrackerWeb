@@ -54,9 +54,8 @@ export const POOLS = [
     capacity: 300,
     image: '/assets/img/ice.jpg',
     mapsUrl: 'https://maps.app.goo.gl/WTfr4wwKsGnKtJUQ9',
-    hours: 'Zmienny (sprawdź grafik)',
+    hours: 'Według grafiku ślizgawek',
     description: 'Sztuczne lodowisko BOSiR zaprasza na ślizgawki ogólnodostępne w sezonie zimowym.',
-    isClosed: true,
   },
 ]
 
@@ -79,9 +78,9 @@ export default function FacilityGrid({ onSessionId }) {
       <section className="grid grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6" aria-label="Kafelki obiektów" aria-busy="true">
         <span className="sr-only" role="status">Ładowanie zajętości obiektów</span>
         {POOLS.map(({ id, label, address }) => (
-          <div key={id} className="facility-card glass-card p-4 flex flex-col items-center text-center gap-3 bg-gradient-to-b from-surface-gradient/80 to-surface-glass/40">
-            <div className="flex flex-col items-center">
-              <h3 className="text-sm font-semibold text-on-surface line-clamp-1 truncate w-full px-1">{label}</h3>
+          <div key={id} className="facility-card glass-card px-2 py-4 sm:px-4 flex flex-col items-center text-center gap-3 bg-gradient-to-b from-surface-gradient/80 to-surface-glass/40">
+            <div className="w-full flex flex-col items-center">
+              <h3 className="text-sm font-semibold text-on-surface w-full text-balance">{label}</h3>
               <p className="text-[10px] text-outline uppercase font-medium tracking-wider mt-0.5">{address}</p>
             </div>
             <Skeleton className="w-16 h-16 !rounded-full my-1" />
@@ -101,9 +100,7 @@ export default function FacilityGrid({ onSessionId }) {
     )
   }
 
-  const isEmpty = !data || !data.lastdate
-
-  if (isEmpty) {
+  if (!hasCurrentData) {
     return (
       <div className="glass-card p-8 text-center text-on-surface-variant">
         <p>Brak danych z bieżącego dnia.</p>
@@ -114,49 +111,25 @@ export default function FacilityGrid({ onSessionId }) {
   return (
     <section className="grid grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6" aria-label="Kafelki obiektów">
       {POOLS.map((pool) => {
-        const { id, label, address, lastKey, pctKey, isClosed } = pool
+        const { id, label, address, lastKey, pctKey } = pool
         const value = data[lastKey]
         const percent = Math.min(data[pctKey] || 0, 100)
         const colorClass = getOccupancyColor(percent)
-        
-        const actuallyClosed = isClosed || (id === 'ice' && value === 0)
-
-        if (actuallyClosed) {
-          return (
-            <div key={id} className="facility-card glass-card p-4 flex flex-col items-center text-center gap-3 bg-surface-control/30 backdrop-blur-md opacity-80 grayscale-[30%]">
-              <div className="flex flex-col items-center">
-                <h3 className="text-sm font-semibold text-on-surface line-clamp-1 truncate w-full px-1">{label}</h3>
-                <p className="text-[10px] text-outline uppercase font-medium tracking-wider mt-0.5">{address}</p>
-              </div>
-              <div className="relative w-16 h-16 flex items-center justify-center my-1">
-                <svg className="w-full h-full transform -rotate-90 absolute" viewBox="0 0 36 36">
-                  <path className="text-surface-variant/50" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="currentColor" strokeWidth="2"></path>
-                </svg>
-                <div className="flex flex-col items-center z-10">
-                  <span className="text-lg font-bold text-outline-variant leading-none">0</span>
-                  <span className="text-[10px] font-semibold text-outline-variant leading-tight mt-0.5">ZAMK.</span>
-                </div>
-              </div>
-              <button className="w-full py-2 bg-surface-variant/30 text-outline-variant rounded-xl text-xs font-semibold flex items-center justify-center cursor-not-allowed">
-                Zamknięte
-              </button>
-            </div>
-          )
-        }
 
         return (
           <Link
             key={id}
             to={`/pool/${id}`}
-            state={window.innerWidth < 1024 ? { background: location } : null}
+            state={window.innerWidth < 1024 ? { background: location } : { fromDashboard: true }}
             aria-label={label}
-            className="facility-card glass-card group p-4 flex flex-col items-center text-center gap-3 bg-gradient-to-b from-surface-gradient/80 to-surface-glass/40 hover:-translate-y-1 hover:shadow-[0_12px_40px_rgba(0,0,0,0.08)] transition-all duration-300 border-t-white/80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
+            aria-describedby={`occupancy-${id}`}
+            className="facility-card glass-card group px-2 py-4 sm:px-4 flex flex-col items-center text-center gap-3 bg-gradient-to-b from-surface-gradient/80 to-surface-glass/40 hover:-translate-y-1 hover:shadow-[0_12px_40px_rgba(0,0,0,0.08)] transition-all duration-300 border-t-white/80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
           >
-            <div className="flex flex-col items-center">
-              <h3 className="text-sm font-semibold text-on-surface line-clamp-1 truncate w-full px-1">{label}</h3>
+            <div className="w-full flex flex-col items-center">
+              <h3 className="text-sm font-semibold text-on-surface w-full text-balance">{label}</h3>
               <p className="text-[10px] text-outline uppercase font-medium tracking-wider mt-0.5">{address}</p>
             </div>
-            <div className="relative w-16 h-16 flex items-center justify-center my-1">
+            <div className="relative w-16 h-16 flex items-center justify-center mt-auto mb-1">
               <svg className="w-full h-full transform -rotate-90 absolute" viewBox="0 0 36 36">
                 <path className="text-surface-variant/40" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="currentColor" strokeWidth="2"></path>
                 <path 
@@ -169,7 +142,8 @@ export default function FacilityGrid({ onSessionId }) {
                   strokeWidth="2"
                 ></path>
               </svg>
-              <div className="flex flex-col items-center z-10">
+              <div id={`occupancy-${id}`} className="flex flex-col items-center z-10">
+                <span className="sr-only">Liczba osób</span>
                 <span className="text-lg font-bold text-on-surface leading-none tracking-tight">{value}</span>
                 <span className={`text-[10px] font-semibold ${colorClass} leading-tight mt-0.5`}>{percent}%</span>
               </div>

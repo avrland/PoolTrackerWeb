@@ -13,7 +13,7 @@ export default function WeatherCard() {
   const isInitialLoading = isLoading && !data
 
   return (
-    <div className="glass-card p-5 flex flex-row md:flex-col items-center justify-between gap-4 hover:shadow-[0_8px_24px_rgba(0,0,0,0.06)] transition-all h-full" aria-busy={isInitialLoading}>
+    <div className="glass-card p-5 flex flex-col min-[450px]:flex-row md:flex-col items-center justify-between gap-4 hover:shadow-[0_8px_24px_rgba(0,0,0,0.06)] transition-all h-full" aria-busy={isInitialLoading}>
       {isInitialLoading && <span role="status" className="sr-only">Ładowanie pogody</span>}
       <div className="flex items-center gap-4">
         <div className="w-14 h-14 rounded-2xl bg-surface-control flex items-center justify-center text-primary shadow-sm border border-primary/5 shrink-0">
@@ -30,7 +30,7 @@ export default function WeatherCard() {
           </div>
         </div>
       </div>
-      <div className="text-right md:text-center mt-2 shrink-0">
+      <div className="text-center min-[450px]:text-right md:text-center mt-2 shrink-0">
         <div className="text-2xl font-bold text-on-surface h-8">
            {isInitialLoading ? <Skeleton className="h-8 w-20 ml-auto md:mx-auto" /> : data?.temp != null ? `${data.temp}°C` : '--°C'}
         </div>

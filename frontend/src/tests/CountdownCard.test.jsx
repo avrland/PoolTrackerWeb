@@ -26,25 +26,21 @@ describe('CountdownCard', () => {
     expect(screen.getByText(/Grudzień 2028/i)).toBeInTheDocument()
   })
 
-  it('renders the construction emoji', () => {
+  it('labels the countdown as a planned opening', () => {
     render(<CountdownCard />)
-    expect(screen.getByText(/🏗️/)).toBeInTheDocument()
-  })
-
-  it('renders "Otwarcie za X dni" with a positive day count', () => {
-    render(<CountdownCard />)
-    expect(screen.getByText(/Otwarcie za \d+ dni/i)).toBeInTheDocument()
+    expect(screen.getByText('Do planowanego otwarcia')).toBeInTheDocument()
+    expect(screen.getByText(/^\d+ dni$/)).toBeInTheDocument()
   })
 
   it('renders the hours/minutes/seconds countdown', () => {
     render(<CountdownCard />)
-    expect(screen.getByText(/godzin.*minut.*sekund/i)).toBeInTheDocument()
+    expect(screen.getByText(/\d+h : \d+m : \d+s/)).toBeInTheDocument()
   })
 
-  it('renders two links pointing to the correct Lech article URL', () => {
+  it('links the whole card to the correct Lech article URL', () => {
     render(<CountdownCard />)
     const links = screen.getAllByRole('link')
-    expect(links.length).toBeGreaterThanOrEqual(2)
+    expect(links).toHaveLength(1)
     links.forEach((link) => {
       expect(link).toHaveAttribute('href', AQUAPARK_URL)
       expect(link).toHaveAttribute('target', '_blank')
@@ -52,21 +48,21 @@ describe('CountdownCard', () => {
     })
   })
 
-  it('renders "Aquapark jest już otwarty!" when the target date has passed', () => {
+  it('avoids claiming the aquapark is open when the target date has passed', () => {
     // Set date AFTER 2028-12-15
     vi.setSystemTime(new Date('2029-01-01T00:00:00'))
     render(<CountdownCard />)
-    expect(screen.getByText(/już otwarty/i)).toBeInTheDocument()
-    expect(screen.queryByText(/Otwarcie za/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/otwarty/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Do planowanego otwarcia/i)).not.toBeInTheDocument()
   })
 
   it('updates the seconds counter after 1 second', () => {
     render(<CountdownCard />)
-    const before = screen.getByText(/godzin.*minut.*sekund/i).textContent
+    const before = screen.getByText(/\d+h : \d+m : \d+s/).textContent
     act(() => {
       vi.advanceTimersByTime(1000)
     })
-    const after = screen.getByText(/godzin.*minut.*sekund/i).textContent
+    const after = screen.getByText(/\d+h : \d+m : \d+s/).textContent
     // The seconds value will differ
     expect(before).not.toBe(after)
   })

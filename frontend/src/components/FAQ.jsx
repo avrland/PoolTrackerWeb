@@ -6,10 +6,10 @@ export default function FAQ() {
         <div>
           <h4 className="font-headline-sm text-[14px] font-semibold text-on-surface mb-1.5 flex items-center gap-2">
             <span className="w-1.5 h-1.5 rounded-full bg-primary/50"></span> 
-            1. Jak przybliżyć wykres?
+            1. Co oznaczają liczby na kafelkach?
           </h4>
           <p className="font-body-sm text-[13px] text-on-surface-variant leading-relaxed pl-3.5">
-            Przybliżenie funkcjonuje przez kliknięcie na wykresie i przeciągnięcie. Na urządzeniach mobilnych można przełączyć wykres w tryb pełnoekranowy.
+            Duża liczba pokazuje, ile osób było w obiekcie przy ostatnim pomiarze. Procent określa, jaką część dostępnych miejsc zajmowały.
           </p>
         </div>
         <div>
@@ -18,16 +18,16 @@ export default function FAQ() {
             2. Jak wybrać inny dzień dla danych historycznych?
           </h4>
           <p className="font-body-sm text-[13px] text-on-surface-variant leading-relaxed pl-3.5">
-            Domyślnie wyświetlany jest bieżący dzień. Możesz skorzystać z kalendarza lub selektora dni przy wykresach.
+            Kalendarz nad pierwszym wykresem pokazuje dane z konkretnej daty. Na drugim wykresie wybierz dzień tygodnia, np. poniedziałek, aby zobaczyć średnią z ostatnich 14 dni.
           </p>
         </div>
         <div>
           <h4 className="font-headline-sm text-[14px] font-semibold text-on-surface mb-1.5 flex items-center gap-2">
             <span className="w-1.5 h-1.5 rounded-full bg-primary/50"></span> 
-            3. Gdzie mogę zgłosić sugestie?
+            3. Czy zero oznacza, że obiekt jest zamknięty?
           </h4>
           <p className="font-body-sm text-[13px] text-on-surface-variant leading-relaxed pl-3.5">
-            Wszelkie uwagi prosimy kierować poprzez kontakt podany w stopce strony.
+            Zero oznacza, że podczas pomiaru w obiekcie nie było osób. Godziny otwarcia znajdziesz w szczegółach obiektu.
           </p>
         </div>
       </div>

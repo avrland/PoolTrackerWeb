@@ -1,5 +1,5 @@
 import Icon from '../components/Icon.jsx'
-import { useParams, Link, useNavigate } from 'react-router-dom'
+import { useParams, Link, useNavigate, useLocation } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import useCurrentData from '../hooks/useCurrentData.js'
 import LoadingSpinner from '../components/LoadingSpinner.jsx'
@@ -9,6 +9,7 @@ import { POOLS } from '../components/FacilityGrid.jsx'
 export default function PoolDetails({ isModal = false }) {
   const { id } = useParams()
   const navigate = useNavigate()
+  const { state } = useLocation()
   
   const pool = POOLS.find((p) => p.id === id)
 
@@ -29,7 +30,7 @@ export default function PoolDetails({ isModal = false }) {
     return (
       <div className="flex flex-col items-center justify-center p-20 gap-4 text-center">
         <h2 className="text-xl font-bold text-error">Błąd ładowania danych</h2>
-        <button onClick={() => navigate('/')} className="text-primary underline font-bold">Wróć</button>
+        <button onClick={() => navigate('/', { replace: true })} className="text-primary underline font-bold">Wróć</button>
       </div>
     )
   }
@@ -37,7 +38,10 @@ export default function PoolDetails({ isModal = false }) {
   const value = data?.[pool.lastKey] ?? 0
   const percent = Math.min(data?.[pool.pctKey] ?? 0, 100)
 
-  const handleClose = () => navigate('/')
+  const handleClose = () => {
+    if (isModal || state?.fromDashboard) navigate(-1)
+    else navigate('/', { replace: true })
+  }
 
   const Content = ({ mobile = false }) => (
     <div className="flex flex-col">
@@ -79,9 +83,7 @@ export default function PoolDetails({ isModal = false }) {
             <h2 className={`${mobile ? 'font-headline-lg-mobile text-headline-lg-mobile' : 'font-headline-lg text-headline-lg'} text-on-surface`}>{pool.label}</h2>
             
             <div className="flex items-center gap-2 text-on-surface-variant font-body-sm text-body-sm">
-              <Icon name="fiber_manual_record" variant="outlined" size={16} className="text-occupancy-low" />
-              <span>Obiekt otwarty</span>
-              <span className="mx-1 text-outline-variant">•</span>
+              <Icon name="location_on" variant="rounded" size={18} />
               <span>{pool.address}</span>
             </div>
 
@@ -91,10 +93,10 @@ export default function PoolDetails({ isModal = false }) {
           </div>
 
           {/* Occupancy Card for Mobile */}
-          {mobile && (
+          {mobile && hasCurrentData && (
              <div className="bg-surface p-stack-md border border-outline-variant rounded-xl flex flex-col gap-stack-sm shadow-sm">
                 <div className="flex justify-between items-center mb-1">
-                  <span className="font-headline-sm text-headline-sm text-on-surface font-semibold">Obłożenie</span>
+                  <span className="font-headline-sm text-headline-sm text-on-surface font-semibold">{isError ? 'Dane nieaktualne' : 'Obłożenie'}</span>
                   <span className={`font-headline-sm text-headline-sm font-bold ${percent >= 80 ? 'text-occupancy-high' : percent >= 50 ? 'text-occupancy-medium' : 'text-occupancy-low'}`}>
                     {percent}%
                   </span>
@@ -114,20 +116,11 @@ export default function PoolDetails({ isModal = false }) {
             <Icon name="schedule" variant="outlined" size={24} className="text-primary mt-0.5" />
             <div className="flex flex-col">
               <span className="font-headline-sm text-on-surface font-semibold">Godziny otwarcia</span>
-              <span className="font-body-md text-body-md text-on-surface-variant">Poniedziałek - Niedziela</span>
+              {pool.id !== 'ice' && <span className="font-body-md text-body-md text-on-surface-variant">Poniedziałek – niedziela</span>}
               <span className="font-body-lg text-body-lg text-on-surface font-bold mt-1">{pool.hours}</span>
             </div>
           </div>
 
-          {/* Gallery placeholder for Desktop */}
-          {!mobile && (
-            <div className="grid grid-cols-2 gap-4">
-              <img className="w-full h-48 object-cover rounded-lg border border-outline-variant" src={pool.image} alt="Gallery 1" />
-              <div className="bg-surface-container-high w-full h-48 rounded-lg flex items-center justify-center text-outline-variant">
-                 <Icon name="image" variant="outlined" size={36} />
-              </div>
-            </div>
-          )}
         </div>
     </div>
   )
@@ -142,25 +135,27 @@ export default function PoolDetails({ isModal = false }) {
 
         <aside className="w-full lg:w-[40%] flex flex-col gap-stack-md lg:sticky lg:top-24 h-fit lg:pt-[104px]">
           <PoolOccupancyChart pool={pool} data={data} isError={isError} />
-          <div className="bg-surface-container-lowest border border-outline-variant rounded-xl p-stack-md flex flex-col gap-stack-md shadow-md">
-            <div className="flex justify-between items-center">
-              <span className="font-headline-sm text-headline-sm text-on-surface flex items-center gap-2 font-semibold">
-                <Icon name="groups" variant="outlined" size={24} className="text-primary" />
-                Aktualne obłożenie
-              </span>
-              <span className={`bg-surface-container bg-opacity-50 font-label-caps text-label-caps px-3 py-1 rounded-full border border-outline-variant uppercase font-bold ${percent >= 80 ? 'text-occupancy-high border-occupancy-high/30' : 'text-on-surface-variant'}`}>
-                {percent}% PEŁNY
-              </span>
+          {hasCurrentData && (
+            <div className="bg-surface-container-lowest border border-outline-variant rounded-xl p-stack-md flex flex-col gap-stack-md shadow-md">
+              <div className="flex justify-between items-center">
+                <span className="font-headline-sm text-headline-sm text-on-surface flex items-center gap-2 font-semibold">
+                  <Icon name="groups" variant="outlined" size={24} className="text-primary" />
+                  Aktualne obłożenie
+                </span>
+                <span className={`bg-surface-container bg-opacity-50 font-label-caps text-label-caps px-3 py-1 rounded-full border border-outline-variant uppercase font-bold ${percent >= 80 ? 'text-occupancy-high border-occupancy-high/30' : 'text-on-surface-variant'}`}>
+                  {percent}%
+                </span>
+              </div>
+              <div className="flex items-baseline gap-2">
+                <span className="font-data-display text-data-display text-primary">{value}</span>
+                <span className="font-body-lg text-body-lg text-on-surface-variant">/ {pool.capacity} osób</span>
+              </div>
+              <div className="w-full h-2 bg-surface-container-highest rounded-full overflow-hidden mt-2">
+                <div className={`h-full transition-all duration-1000 ease-out ${percent >= 80 ? 'bg-occupancy-high' : 'bg-primary'}`} style={{ width: `${percent}%` }}></div>
+              </div>
+              <p className="font-body-sm text-body-sm text-on-surface-variant text-right">{isError ? 'Dane nieaktualne' : 'Dane na żywo'}</p>
             </div>
-            <div className="flex items-baseline gap-2">
-              <span className="font-data-display text-data-display text-primary">{value}</span>
-              <span className="font-body-lg text-body-lg text-on-surface-variant">/ {pool.capacity} osób</span>
-            </div>
-            <div className="w-full h-2 bg-surface-container-highest rounded-full overflow-hidden mt-2">
-              <div className={`h-full transition-all duration-1000 ease-out ${percent >= 80 ? 'bg-occupancy-high' : 'bg-primary'}`} style={{ width: `${percent}%` }}></div>
-            </div>
-            <p className="font-body-sm text-body-sm text-on-surface-variant text-right">{isError ? 'Dane nieaktualne' : 'Dane na żywo'}</p>
-          </div>
+          )}
 
           <div className="flex flex-col gap-stack-sm mt-4">
             <a href={pool.mapsUrl} target="_blank" rel="noopener noreferrer" className="w-full bg-primary text-on-primary font-headline-sm text-headline-sm py-3 px-6 rounded-full flex items-center justify-center gap-2 hover:brightness-110 transition-all shadow-md font-bold">

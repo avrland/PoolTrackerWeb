@@ -48,11 +48,8 @@ export default function Layout({ children }) {
             </h2>
           </div>
           <nav className="flex flex-wrap justify-center gap-x-6 gap-y-3">
-            <a className="text-[12px] font-medium text-outline hover:text-primary transition-colors tracking-wide" href="#">
-              Polityka Prywatności
-            </a>
-            <a className="text-[12px] font-medium text-outline hover:text-primary transition-colors tracking-wide" href="#">
-              Kontakt
+            <a className="text-[12px] font-medium text-outline hover:text-primary transition-colors tracking-wide" href="https://www.facebook.com/basenbialystok/">
+              Profil na Facebooku
             </a>
           </nav>
           <p className="text-[11px] text-outline-variant text-center md:text-right font-medium tracking-wide">

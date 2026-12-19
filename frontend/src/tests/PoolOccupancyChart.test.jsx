@@ -84,6 +84,14 @@ describe('PoolDetails chart placement', () => {
     expect(section.nextElementSibling).toHaveTextContent('Aktualne obłożenie')
   })
 
+  it('does not claim live occupancy or opening status without measurements', () => {
+    useCurrentData.mockReturnValue({ data: { date: [] }, hasCurrentData: false })
+    renderDetails()
+    expect(screen.queryByText('Obiekt otwarty')).not.toBeInTheDocument()
+    expect(screen.queryByText('Aktualne obłożenie')).not.toBeInTheDocument()
+    expect(screen.getByText('Godziny otwarcia')).toBeInTheDocument()
+  })
+
   it('does not show the chart in the mobile panel', () => {
     renderDetails(true)
     expect(screen.queryByTestId('pool-chart')).not.toBeInTheDocument()

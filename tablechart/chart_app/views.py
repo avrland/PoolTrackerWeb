@@ -26,7 +26,7 @@ def _load_fulldata():
 def update_chart(request, day):
     data = _load_fulldata()
     if not data or len(data) == 0:
-        response_data = {'today': 0, 'date_stat': 0, 'sport_stat' : 0, 'family_stat' : 0, 'small_stat': 0}
+        response_data = {'today': 0, 'date_stat': 0, 'sport_stat' : 0, 'family_stat' : 0, 'small_stat': 0, 'ice_stat': 0}
         return JsonResponse(response_data)
     
     df = pd.DataFrame(data, columns=['weekday', 'time', 'sport', 'family', 'small', 'ice'])
@@ -43,7 +43,8 @@ def update_chart(request, day):
     family = df_sunday['family']
     small = df_sunday['small']
     response_data = {'today': weekday_names[day], 'date_stat': time_sunday_formatted, 
-                     'sport_stat' : list(sport), 'family_stat' : list(family), 'small_stat': list(small)}
+                     'sport_stat' : list(sport), 'family_stat' : list(family), 'small_stat': list(small),
+                     'ice_stat': list(df_sunday['ice'])}
     return JsonResponse(response_data)
 
 @require_GET
