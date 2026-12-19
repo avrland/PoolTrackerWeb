@@ -1,6 +1,5 @@
 import { createContext, useContext, useEffect, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
-import { fetchTimetable } from '../services/api.js'
+import { useTimetable } from '../hooks/useVisitData.js'
 import { warsawNow } from '../planning.js'
 
 const Planning = createContext(null)
@@ -8,7 +7,10 @@ const Planning = createContext(null)
 export function PlanningProvider({ children }) {
   const [now, setNow] = useState(warsawNow)
   useEffect(() => {
-    const tick = () => setNow(warsawNow())
+    const tick = () => {
+      const next = warsawNow()
+      setNow(previous => previous.day === next.day && previous.minutes === next.minutes ? previous : next)
+    }
     const timer = setInterval(tick, 15000)
     document.addEventListener('visibilitychange', tick)
     return () => {
@@ -16,12 +18,15 @@ export function PlanningProvider({ children }) {
       document.removeEventListener('visibilitychange', tick)
     }
   }, [])
-  const timetable = useQuery({
-    queryKey: ['calendar', now.day], queryFn: fetchTimetable,
-    staleTime: 600000, refetchInterval: 600000, retry: 1,
-  })
+  const timetable = useTimetable(now.day)
   const calendars = timetable.isError ? {} : timetable.data ?? {}
-  return <Planning.Provider value={{ now, calendars, loadingCalendar: timetable.isLoading }}>{children}</Planning.Provider>
+  return (
+    <Planning.Provider value={{
+      now, calendars, loadingCalendar: timetable.isLoading, refetchCalendar: timetable.refetch,
+    }}>
+      {children}
+    </Planning.Provider>
+  )
 }
 
 export function usePlanning() {

@@ -27,7 +27,14 @@ export default function FAQ() {
             3. Czy zero oznacza, że obiekt jest zamknięty?
           </h4>
           <p className="font-body-sm text-[13px] text-on-surface-variant leading-relaxed pl-3.5">
-            Zero oznacza, że podczas pomiaru w obiekcie nie było osób. Status wynika z godzin korzystania z basenu i grafiku BOSiR. Przed wizytą sprawdź komunikaty o zmianach.
+            Zero oznacza, że podczas pomiaru w obiekcie nie było osób. Brak pomiaru widać jako przerwę na wykresie i słowo „Brak” w tabeli. Przed wizytą sprawdź komunikaty BOSiR.
+          </p>
+        </div>
+        <div>
+          <h4 className="text-sm font-semibold text-on-surface mb-1.5">4. Skąd biorą się propozycje godzin wizyty?</h4>
+          <p className="text-[13px] text-on-surface-variant leading-relaxed pl-3.5">
+            Sprawdzamy, czy cała wizyta mieści się w grafiku. Dla każdego kwadransa wymagamy pomiarów z co najmniej dwóch dni
+            z poprzednich ośmiu tygodni. Średnia pomaga wybrać porę, ale nie gwarantuje wolnego miejsca.
           </p>
         </div>
         <p className="text-sm text-on-surface-variant">Pomiar odbywa się co 15 minut. Po 20 minutach dane uznajemy za nieaktualne. Polecamy pływalnię o najniższym procencie zajętości spośród dostępnych z ponad 30 minutami do zamknięcia.</p>

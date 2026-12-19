@@ -47,8 +47,10 @@ a missing facility skips that reading. The next scheduled job still runs.
 The source must provide all four current counts. The collector does not
 substitute a capacity or a zero for missing data.
 
-History averages use 15-minute slots (for example, 08:00:01 and 08:14:59
-belong to 08:00). Raw reading timestamps are preserved. Each refresh replaces
+History covers the previous 14 complete Warsaw calendar days, excluding the
+day in progress regardless of the database time zone. Averages use 15-minute
+slots (08:00:01 and 08:14:59 belong to 08:00). Raw timestamps are preserved.
+Each refresh replaces
 the entire derived history in one transaction, adding new slots and removing
 expired ones. A successful read with no usable readings clears history;
 database failures preserve the previous snapshot.

@@ -1,11 +1,13 @@
 import os
 import unittest
 from contextlib import nullcontext
-from datetime import datetime, time
-from unittest.mock import patch
+from datetime import datetime, time, timezone
+from unittest.mock import Mock, patch
+from zoneinfo import ZoneInfo
 
 import pandas as pd
 import psycopg2
+from sqlalchemy import create_engine
 
 from scrapper import db_handler
 
@@ -22,6 +24,31 @@ def readings(*rows):
         }
         for index, (date, sport, family, small, ice) in enumerate(rows)
     ])
+
+
+class ReadingStorageTests(unittest.TestCase):
+    @patch.dict(os.environ, {}, clear=True)
+    @patch.object(psycopg2, "connect")
+    def test_missing_database_configuration_fails_before_connecting(self, connect: Mock) -> None:
+        with self.assertRaisesRegex(RuntimeError, "DB_NAME"):
+            db_handler.get_db_connection()
+        os.environ.update(DB_NAME="example", DB_USER="test", DB_PASSWORD="local", DB_PORT="broken")
+        with self.assertRaisesRegex(RuntimeError, "DB_PORT"):
+            db_handler.get_db_connection()
+        connect.assert_not_called()
+
+    @patch.dict(os.environ, {"DB_NAME": "example", "DB_USER": "test", "DB_PASSWORD": "local"}, clear=True)
+    @patch.object(psycopg2, "connect")
+    def test_preserves_warsaw_wall_time_and_measurement_order_on_insert(self, connect: Mock) -> None:
+        stamp = datetime(2026, 7, 8, 9, 15, 2, 123456, tzinfo=ZoneInfo("Europe/Warsaw"))
+        db_handler.insert_stats(stamp, 41, 56, 0, 12)
+        connect.assert_called_once_with(dbname="example", user="test", password="local", host="db", port=5432)
+        cursor = connect.return_value.cursor.return_value.__enter__.return_value
+        cursor.execute.assert_called_once()
+        query, values = cursor.execute.call_args.args
+        self.assertIn('INSERT INTO "poolStats"', query)
+        self.assertEqual(values[1:], (stamp.replace(tzinfo=None), 41, 56, 0, 12))
+        connect.return_value.close.assert_called_once_with()
 
 
 class GenerateStatsTests(unittest.TestCase):
@@ -74,6 +101,33 @@ class GenerateStatsTests(unittest.TestCase):
 
 
 class UpdateHistoryTests(unittest.TestCase):
+    @patch.object(db_handler, "get_db_config", return_value={
+        "dbname": "test", "user": "test", "password": "test", "host": "localhost", "port": 5432,
+    })
+    def test_loads_fourteen_complete_warsaw_days_independent_of_database_clock(self, config: Mock) -> None:
+        # Exercise the actual query and parameter binding with a disposable in-memory table.
+        for clock, start, end in [
+            ("2026-03-29T22:05:00", "2026-03-16", "2026-03-30"),
+            ("2026-10-25T23:05:00", "2026-10-12", "2026-10-26"),
+        ]:
+            with self.subTest(clock=clock):
+                engine = create_engine("sqlite://")
+                now = datetime.fromisoformat(clock).replace(tzinfo=timezone.utc)
+                with engine.begin() as connection:
+                    connection.exec_driver_sql('CREATE TABLE "poolStats" (date TIMESTAMP, sport INTEGER)')
+                    connection.exec_driver_sql('INSERT INTO "poolStats" VALUES (?, ?)', [
+                        (start + " 00:00:00", 1), (end + " 00:00:00", 3),
+                        (end + " 06:00:00", 4), ("2026-01-01 12:00:00", 0),
+                        (now.date().isoformat() + " 23:59:59.999999", 2),
+                    ])
+                with patch.object(db_handler, "create_engine", return_value=engine), \
+                        patch.object(db_handler, "datetime", wraps=datetime) as current:
+                    current.now.side_effect = lambda tz: now.astimezone(tz)
+                    result = db_handler.get_pools_data()
+                self.assertIsNotNone(result)
+                self.assertEqual(result["sport"].tolist(), [1, 2])
+                current.now.assert_called_once_with(ZoneInfo("Europe/Warsaw"))
+
     @patch.object(db_handler, "replace_history_from_df")
     @patch.object(db_handler, "get_pools_data", return_value=None)
     def test_read_failure_preserves_previous_history(self, load, replace):

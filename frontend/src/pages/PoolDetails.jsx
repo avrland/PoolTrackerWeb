@@ -1,7 +1,7 @@
-import { useQuery } from '@tanstack/react-query'
+import VisitPlanner from '../components/VisitPlanner.jsx'
 import { usePlanning } from '../contexts/Planning.jsx'
-import { availability, hours, isCount, quietHours, timeLabel, trend } from '../planning.js'
-import { fetchTypical } from '../services/api.js'
+import { availability, hours, isCount, timeLabel, trend } from '../planning.js'
+import { useTypical } from '../hooks/useVisitData.js'
 import useDailySeries from '../hooks/useDailySeries.js'
 import { useLayoutEffect, useRef } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
@@ -78,14 +78,9 @@ export default function PoolDetails() {
   const { data, isLoading, isError, hasCurrentData, refetch, status, freshness } = current
   const { now, calendars, loadingCalendar } = usePlanning()
   const daily = useDailySeries(now.day, current)
-  const { date, past } = daily
-  const typicalQuery = day => ({
-    queryKey: ['typical', day], queryFn: () => fetchTypical(day), staleTime: 3600000, enabled: !!pool,
-  })
-  const usual = useQuery(typicalQuery(now.day))
-  const historical = useQuery({ ...typicalQuery(date), enabled: !!pool && past })
-  const comparison = past ? historical : usual
-  const windows = pool ? quietHours(pool, now, calendars[id], usual.data?.[id]) : []
+  const { date } = daily
+  const comparison = useTypical(date, !!pool)
+  const state = availability(id, now, calendars[id])
   const ranges = hours(id, now.weekday).map(([a,b]) => `${timeLabel(a)}–${timeLabel(b)}`).join(', ')
   const title = useRef(null)
   useLayoutEffect(() => {
@@ -111,24 +106,14 @@ export default function PoolDetails() {
             ) : <p className="glass-panel p-stack-md">Brak aktualnych pomiarów.</p>}
             <section className="glass-panel p-stack-md">
               <h2 className="text-lg font-semibold">Godziny otwarcia</h2>
-              <p className="text-primary font-bold mt-2">{loadingCalendar ? 'Sprawdzam grafik…' : availability(id, now, calendars[id]).label}</p>
+              <p className="text-primary font-bold mt-2">{loadingCalendar ? 'Sprawdzam grafik…' : state.label}</p>
+              {!loadingCalendar && id !== 'ice' && state.open && (
+                <p className="text-sm mt-1">Bez rezerwacji teraz · {state.free} z {calendars[id].tracks} torów</p>
+              )}
               <p className="text-sm mt-1">{ranges ? `Standardowo dziś · ${ranges}` : pool.hours}</p>
               <p className="text-xs mt-2 text-on-surface-variant">Sprawdź grafik przed wyjściem. Godziny mogą się zmienić.</p>
             </section>
-            <section className="glass-panel p-stack-md lg:col-span-2">
-              <h2 className="text-lg font-semibold">Kiedy przyjść dzisiaj?</h2>
-              <div className="mt-3 flex flex-wrap gap-3">
-                {windows.map(({ start, pct, days }) => <div key={start} className="bg-primary/10 px-4 py-3 rounded-xl flex-1">
-                  <strong className="text-primary whitespace-nowrap">{timeLabel(start)}–{timeLabel(start + 60)}</strong>
-                  <p className="text-sm">Zwykle {pct}% · min. {days} dni pomiarów</p>
-                </div>)}
-                {!windows.length && <p className="text-sm">{loadingCalendar || usual.isLoading ? 'Sprawdzam godziny…'
-                  : !calendars[id] ? 'Grafik BOSiR jest niedostępny.'
-                  : usual.isError ? 'Nie udało się pobrać danych historycznych.'
-                  : 'Na dziś nie znaleźliśmy pełnej godziny z dostępnym grafikiem i pomiarami z co najmniej dwóch dni.'}</p>}
-              </div>
-              <p className="text-xs mt-3 text-on-surface-variant">Najniższa średnia zajętość w pozostałych godzinach. Porównujemy te same dni tygodnia z poprzednich 8 tygodni.</p>
-            </section>
+            <VisitPlanner pool={pool} />
             <div className="min-w-0 lg:col-span-2">
               <PoolOccupancyChart pool={pool} data={daily.data} date={date} today={now.day}
                 isError={daily.stale} loading={daily.loading} failed={daily.failed}

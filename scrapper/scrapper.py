@@ -6,20 +6,18 @@ import time
 from collections.abc import Callable
 from datetime import datetime
 from html import unescape
-from zoneinfo import ZoneInfo
 
 import requests
 import schedule
 
 if __package__:
-    from .db_handler import insert_stats, update_history
+    from .db_handler import WARSAW, insert_stats, update_history
 else:  # The Docker entry point runs python scrapper.py.
-    from db_handler import insert_stats, update_history
+    from db_handler import WARSAW, insert_stats, update_history
 
 
 logger = logging.getLogger(__name__)
 SOURCE_URL = "https://miejskoaktywni.pl/api/activities_table_items"
-WARSAW = ZoneInfo("Europe/Warsaw")
 FACILITIES = {
     "sportowa": "sport",
     "rodzinna": "family",

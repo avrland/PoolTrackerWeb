@@ -7,6 +7,7 @@ import TodayChart from '../components/TodayChart.jsx'
 import HistoricalChart from '../components/HistoricalChart.jsx'
 import PoolOccupancyChart from '../components/PoolOccupancyChart.jsx'
 import { POOLS } from '../facilities.js'
+import { dashboardOptions } from '../components/chartTheme.js'
 
 vi.mock('@tanstack/react-query', () => ({ useQuery: vi.fn() }))
 vi.mock('../contexts/Planning.jsx', () => ({
@@ -34,6 +35,15 @@ beforeEach(() => {
 function mount(ui) {
   return render(<ThemeProvider>{ui}</ThemeProvider>)
 }
+
+it('distinguishes gaps from zero in dashboard markers and tooltips', () => {
+  const { markers, tooltip } = dashboardOptions(['08:00', '08:15', '08:30'], 'light', 'Pomiary',
+    [{ data: [0, null, 7] }])
+  expect(markers.size).toBeGreaterThan(0)
+  expect(tooltip.x.formatter(1, { dataPointIndex: 1 })).toBe('08:15')
+  expect(tooltip.y.formatter(null)).toBe('Brak pomiaru')
+  expect(tooltip.y.formatter(0)).toBe('0 os.')
+})
 
 it.each([['today', <TodayChart />], ['weekday', <HistoricalChart />]])(
   'shows gaps, zero counts and keyboard-readable measurements for %s', async (name, ui) => {
@@ -81,6 +91,17 @@ it('does not drop genuine non-quarter-hour points or connect across a missed slo
   expect(JSON.parse(screen.getByTestId('series').textContent)[0].data).toEqual([
     { x: '08:04', y: 0 }, { x: '08:16', y: 3 }, { x: '08:30', y: null }, { x: '08:46', y: 5 },
   ])
+})
+
+it('matches delayed readings to their historical quarter while keeping the measured time', () => {
+  const data = { date: ['2026-12-19 08:14', '2026-12-19 08:16'], small: [7, 5] }
+  mount(<PoolOccupancyChart pool={POOLS[0]} data={data} selectDate={vi.fn()}
+    typical={{ '08:00': { days: 3, people: 4 }, '08:15': { days: 5, people: 7 } }} />)
+  fireEvent.click(screen.getByLabelText('Pokaż typową zajętość'))
+  expect(JSON.parse(screen.getByTestId('series').textContent)[1].data).toEqual([
+    { x: '08:14', y: 4 }, { x: '08:16', y: 7 },
+  ])
+  expect(screen.getByText(/08:16 · 2 osoby mniej niż zwykle · próba z 5 dni/)).toBeInTheDocument()
 })
 
 it('offers a local CSV with times in Warsaw, zero preserved and missing values left blank', () => {

@@ -12,11 +12,11 @@ export default function HowToUse() {
       <ul className="flex flex-col gap-3 font-body-sm text-[13px] text-on-surface-variant">
         <li className="flex items-start gap-3">
           <Icon name="location_on" variant="rounded" size={18} className="text-primary/60 mt-0.5" />
-          Kliknij "Szczegóły" w kafelkach powyżej, aby sprawdzić godziny otwarcia i adres.
+          Wybierz obiekt, dzień i czas wizyty. Planer pokaże godziny z grafiku i podpowie, kiedy zwykle jest mniej osób.
         </li>
         <li className="flex items-start gap-3">
           <Icon name="touch_app" variant="rounded" size={18} className="text-primary/60 mt-0.5" />
-          Dotknij lub najedź na linię wykresu, aby zobaczyć dokładną godzinę i liczbę osób.
+          Dotknij linii wykresu lub wybierz „Pokaż tabelę”, żeby odczytać liczbę osób o wybranej godzinie. Z tabeli możesz pobrać plik CSV.
         </li>
         <li className="flex items-start gap-3">
           <Icon name="visibility" variant="rounded" size={18} className="text-primary/60 mt-0.5" />
@@ -24,7 +24,7 @@ export default function HowToUse() {
         </li>
         <li className="flex items-start gap-3">
           <Icon name="calendar_month" variant="rounded" size={18} className="text-primary/60 mt-0.5" />
-          Wybierz inną datę w kalendarzu, żeby porównać frekwencję z poprzednich dni.
+          Strzałki przy dacie przeniosą Cię do poprzedniego lub następnego dnia z pomiarami.
         </li>
       </ul>
       <p className="text-right mt-4 font-label-caps text-[10px] text-outline tracking-wider">

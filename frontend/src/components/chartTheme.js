@@ -9,13 +9,18 @@ export function chartTheme(theme) {
   }
 }
 
+/** Draw dots when a real value has no adjacent point to draw a line to. */
+export function hasIsolatedPoints(series) {
+  const missing = point => point == null || (typeof point === 'object' && point.y == null)
+  return series.some(line => line.data.some((point, i, data) =>
+    !missing(point) && missing(data[i - 1]) && missing(data[i + 1])))
+}
+
 /** Shared time and occupancy formatting for the two multi-facility charts. */
 export function dashboardOptions(categories, theme, description, series) {
   const palette = chartTheme(theme)
   const fontFamily = 'Inter, system-ui, -apple-system, "Segoe UI", sans-serif'
   const axisStyle = { fontSize: '11px', colors: palette.muted }
-  const isolated = series.some(line => line.data.some((value, i, data) =>
-    value != null && data[i - 1] == null && data[i + 1] == null))
   return {
     chart: {
       type: 'line', toolbar: { show: false }, zoom: { enabled: false },
@@ -23,7 +28,7 @@ export function dashboardOptions(categories, theme, description, series) {
       accessibility: { enabled: true, description },
     },
     stroke: { curve: 'straight', width: 3 },
-    markers: { size: isolated ? 3 : 0, hover: { size: 5 } },
+    markers: { size: hasIsolatedPoints(series) ? 3 : 0, hover: { size: 5 } },
     xaxis: {
       categories, tickAmount: 6,
       axisBorder: { show: false }, axisTicks: { show: false },

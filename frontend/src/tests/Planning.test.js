@@ -57,3 +57,66 @@ it('selects disjoint full hours with enough observations, excluding mid-slot clo
   typical['11:15'].days = 1
   expect(quietHours(pool, now, calendar, typical)).toHaveLength(1)
 })
+
+describe('visit planning', () => {
+  const typical = Object.fromEntries(Array.from({ length: 16 }, (_, i) =>
+    [timeLabel(600 + i * 15), { days: 4, people: i < 4 ? 6 : 15 }]))
+  const day = { ...calendar, events: [
+    { from: 620, to: 650, tracks: ['1', '2'] },
+    { from: 630, to: 675, tracks: ['2', '3'] },
+    { from: 700, to: 705, closed: true, tracks: [] },
+  ] }
+
+  it('reports the unique free lanes now and the minimum throughout a visit', () => {
+    expect(availability('small', { ...now, minutes: 630 }, day)).toMatchObject({ free: 1, end: 700 })
+    expect(quietHours(pool, now, day, typical, 60)[0]).toMatchObject({
+      start: 600, end: 660, free: 1, pct: 20, days: 4,
+    })
+  })
+
+  it('adapts to 45 and 90 minute visits without crossing a brief closure', () => {
+    const short = quietHours(pool, now, day, typical, 45)
+    const long = quietHours(pool, now, day, typical, 90)
+    expect(short.map(w => [w.start, w.end])).toEqual([[600, 645], [645, 690]])
+    expect(long.map(w => [w.start, w.end])).toEqual([[600, 690], [705, 795]])
+    expect(quietHours(pool, now, day, typical, 0)).toEqual([])
+  })
+
+  it('ranks by the actual average even when rounded percentages look identical', () => {
+    const rink = { id: 'ice', capacity: 300 }
+    const sessions = { day: now.day, tracks: 1, events: [
+      { from: 600, to: 660, public: true }, { from: 675, to: 735, public: true },
+    ] }
+    const means = Object.fromEntries(Object.keys(typical).map(time =>
+      [time, { days: 3, people: time < '11:00' ? 61 : 60 }]))
+    expect(quietHours(rink, now, sessions, means).map(w => [w.start, w.pct]))
+      .toEqual([[675, 20], [600, 20]])
+  })
+
+  it('never recommends a visit based on invalid counts, missing samples or a wrong date', () => {
+    for (const sample of [{ days: 3 }, { days: 3, people: -1 }, { days: 1, people: 5 }]) {
+      const bad = Object.fromEntries(Object.keys(typical).map(time => [time, sample]))
+      expect(quietHours(pool, now, day, bad)).toEqual([])
+    }
+    expect(quietHours(pool, now, { ...day, day: '2026-12-20' }, typical)).toEqual([])
+    expect(quietHours(pool, now, { ...day, tracks: 0 }, typical)).toEqual([])
+  })
+
+  it('does not advertise a skating session overridden by a closure', () => {
+    const rink = { day: now.day, tracks: 1, events: [
+      { from: 615, to: 705, public: true },
+      { from: 600, to: 705, closed: true },
+      { from: 750, to: 840, public: true },
+    ] }
+    expect(availability('ice', now, rink).label).toBe('Ślizgawka od 12:30')
+    expect(availability('ice', { ...now, minutes: 780 }, rink)).toMatchObject({ open: true, end: 840 })
+  })
+
+  it('uses only explicit public hours on a holiday', () => {
+    const holiday = { ...day, holiday: true, events: [{ from: 600, to: 660, public: true }] }
+    expect(quietHours(pool, now, holiday, typical, 90)).toEqual([])
+    expect(quietHours(pool, now, holiday, typical, 60)).toEqual([
+      { start: 600, end: 660, days: 4, free: 4, pct: 20 },
+    ])
+  })
+})

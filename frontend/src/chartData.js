@@ -17,10 +17,11 @@ export function timeline(timestamps, historical = false) {
     const slot = minute - minute % 15
     if (previous != null) {
       for (let gap = previous + 15; gap < slot; gap += 15) {
-        rows.push({ time: timeLabel(gap), index: null })
+        const label = timeLabel(gap)
+        rows.push({ time: label, slot: label, index: null })
       }
     }
-    rows.push({ time, index })
+    rows.push({ time, slot: timeLabel(slot), index })
     previous = slot
   })
   return rows

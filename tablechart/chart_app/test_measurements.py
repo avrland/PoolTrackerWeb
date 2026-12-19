@@ -89,6 +89,20 @@ class MeasurementsTests(SimpleTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn("no-store", response.headers["Cache-Control"])
 
+    @override_settings(MIDDLEWARE=["corsheaders.middleware.CorsMiddleware"])
+    def test_development_preflight_permits_the_archive_header_for_vite(self) -> None:
+        headers = {
+            "Origin": "http://localhost:5173",
+            "Access-Control-Request-Method": "GET",
+            "Access-Control-Request-Headers": "x-session-key",
+        }
+        response = self.client.options("/get_date_data/", headers=headers)
+        self.assertEqual(response["Access-Control-Allow-Origin"], headers["Origin"])
+        self.assertEqual(response["Access-Control-Allow-Credentials"], "true")
+        self.assertIn("x-session-key", response["Access-Control-Allow-Headers"].lower())
+        headers["Origin"] = "https://other.invalid"
+        self.assertNotIn("Access-Control-Allow-Origin", self.client.options("/get_date_data/", headers=headers))
+
     def test_archive_requires_a_matching_active_session_and_header(self) -> None:
         self.assertEqual(self.archive("2026-12-18", "unmatched").status_code, 401)
         token = self.current()["session_id"]
@@ -188,7 +202,7 @@ class MeasurementsTests(SimpleTestCase):
     @override_settings(OPENWEATHER_API_KEY="test-weather")
     @patch.object(views.requests, "get")
     def test_weather_validates_payload_and_caches_real_zero(self, get: Mock) -> None:
-        for bad in [{}, {"weather": []}, {"weather": [{"description": None}]}]:
+        for bad in [{}, {"weather": []}, {"weather": [{"description": None}], "main": {}}]:
             get.return_value.json.return_value = bad
             self.assertEqual(self.client.get("/api/weather/").status_code, 503)
         get.return_value.json.return_value = {

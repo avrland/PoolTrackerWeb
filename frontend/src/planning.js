@@ -50,58 +50,117 @@ export function hours(id, weekday) {
   return [[id === 'sport' && weekday === 4 ? 420 : 375, 1290]]
 }
 
-export function availability(id, now, calendar) {
-  const { minutes, day, weekday } = now
-  const ranges = hours(id, weekday)
-  const range = ranges.find(([a, b]) => a <= minutes && minutes < b)
-  const next = ranges.find(([a]) => a > minutes)
-  if (id !== 'ice' && !range) {
-    return { label: next ? `Zamknięte do ${timeLabel(next[0])}` : 'Zamknięte na dziś' }
-  }
-  if (calendar?.day !== day) return { label: 'Sprawdź grafik BOSiR' }
-  // Check every change of reservation, including those between quarter-hours.
-  const reason = at => {
-    const active = calendar.events.filter(e => e.from <= at && e.to > at)
-    const ticket = active.some(e => e.public)
-    if (active.some(e => e.closed)) return 'Przerwa w grafiku'
-    if (id === 'ice' && !ticket) return 'Brak ślizgawki teraz'
-    const reserved = new Set(active.filter(e => !e.public).flatMap(e => e.tracks))
-    if (reserved.size >= calendar.tracks) return 'Pełna rezerwacja'
-    if (!ticket && (!calendar.events.length || calendar.holiday)) return 'Sprawdź grafik BOSiR'
-    return null
-  }
-  const label = reason(minutes)
-  if (label) {
-    const start = Math.min(...calendar.events.filter(e => e.public && e.from > minutes).map(e => e.from))
-    return { label: id === 'ice' && Number.isFinite(start) ? `Ślizgawka od ${timeLabel(start)}` : label }
-  }
-  const changes = calendar.events.flatMap(e => [e.from, e.to])
-  const end = Math.min(range?.[1] ?? 1440, ...changes.filter(t => t > minutes && reason(t)))
-  const soon = end - minutes <= 30
-  return { open: true, end, soon, label: soon ? `Koniec za ${end - minutes} min` : `Otwarte do ${timeLabel(end)}` }
-}
-
 export function bestPool(pools, data, states) {
   return pools.filter(p => p.id !== 'ice' && states[p.id]?.open && !states[p.id].soon &&
     isCount(data?.[p.lastKey]) && data[p.lastKey] < p.capacity)
     .sort((a, b) => data[a.lastKey] / a.capacity - data[b.lastKey] / b.capacity)[0]
 }
 
-export function quietHours(pool, now, calendar, typical) {
+export const VISIT_LENGTHS = [45, 60, 90]
+
+const visitLabel = new Intl.DateTimeFormat('pl-PL', {
+  timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long',
+})
+
+/** The input is already a Warsaw date. UTC calendar arithmetic avoids browser-zone shifts. */
+export function visitDays(today) {
+  const date = new Date(today)
+  return Array.from({ length: 7 }, (_, index) => {
+    const day = date.toISOString().slice(0, 10)
+    const label = ['Dzisiaj', 'Jutro'][index] ?? visitLabel.format(date)
+    const weekday = date.getUTCDay()
+    date.setUTCDate(date.getUTCDate() + 1)
+    return { day, label, weekday }
+  })
+}
+
+export function hasCalendar(calendar, day) {
+  return calendar?.day === day && Number.isInteger(calendar.tracks) && calendar.tracks > 0 &&
+    Array.isArray(calendar.events) && calendar.events.length > 0
+}
+
+function stateAt(id, minute, calendar) {
+  const active = calendar.events.filter(e => e.from <= minute && minute < e.to)
+  if (active.some(e => e.closed)) return { label: 'Przerwa w grafiku' }
+  if (!active.some(e => e.public)) {
+    if (id === 'ice') return { label: 'Brak ślizgawki teraz' }
+    if (calendar.holiday) return { label: 'Sprawdź grafik BOSiR' }
+  }
+  const reserved = new Set(active.filter(e => !e.public).flatMap(e => e.tracks))
+  const free = calendar.tracks - reserved.size
+  return free > 0 ? { open: true, free } : { label: 'Pełna rezerwacja' }
+}
+
+/** Continuous public windows, retaining lane changes inside each interval. */
+export function publicWindows(id, { day, weekday }, calendar) {
+  if (!hasCalendar(calendar, day)) return []
+  const ranges = id === 'ice' ? [[0, 1440]] : hours(id, weekday)
+  const changes = [...new Set(calendar.events.flatMap(e => [e.from, e.to]))].sort((a, b) => a - b)
   const windows = []
-  for (let start = Math.ceil(now.minutes / 15) * 15; start <= 1380; start += 15) {
-    const slots = [0, 15, 30, 45].map(offset => start + offset)
-    const samples = slots.map(t => typical?.[timeLabel(t)])
-    if (!samples.every(s => s?.days >= 2)) continue
-    const state = availability(pool.id, { ...now, minutes: start }, calendar)
-    if (!state.open || state.end < start + 60) continue
-    const pct = Math.round(samples.reduce((sum, s) => sum + s.people, 0) * 25 / pool.capacity)
-    windows.push({ start, pct, days: Math.min(...samples.map(s => s.days)) })
+  for (const [start, end] of ranges) {
+    const times = [start, ...changes.filter(t => start < t && t < end), end]
+    for (let i = 0; i < times.length - 1; i++) {
+      const from = times[i]
+      const to = times[i + 1]
+      const state = stateAt(id, from, calendar)
+      if (!state.open) continue
+      if (windows.at(-1)?.end !== from) windows.push({ start: from, segments: [] })
+      const window = windows.at(-1)
+      window.end = to
+      window.segments.push({ from, to, free: state.free })
+    }
+  }
+  return windows
+}
+
+export function availability(id, now, calendar) {
+  const { minutes, day, weekday } = now
+  const ranges = hours(id, weekday)
+  if (id !== 'ice' && !ranges.some(([a, b]) => a <= minutes && minutes < b)) {
+    const next = ranges.find(([start]) => start > minutes)
+    return { label: next ? `Zamknięte do ${timeLabel(next[0])}` : 'Zamknięte na dziś' }
+  }
+  if (!hasCalendar(calendar, day)) return { label: 'Sprawdź grafik BOSiR' }
+  const windows = publicWindows(id, now, calendar)
+  const current = windows.find(w => w.start <= minutes && minutes < w.end)
+  if (!current) {
+    const next = windows.find(w => w.start > minutes)
+    if (id === 'ice' && next) return { label: `Ślizgawka od ${timeLabel(next.start)}` }
+    return stateAt(id, minutes, calendar)
+  }
+  const { end, segments } = current
+  const { free } = segments.find(s => s.from <= minutes && minutes < s.to)
+  const soon = end - minutes <= 30
+  const label = soon ? `Koniec za ${end - minutes} min` : `Otwarte do ${timeLabel(end)}`
+  return { open: true, end, soon, free, label }
+}
+
+/** First quarter-hour at or after both opening and the requested time. */
+export const firstVisitStart = (window, now) => Math.ceil(Math.max(now.minutes, window.start) / 15) * 15
+
+/** Rank whole visits by mean occupancy, keeping at most two non-overlapping options. */
+export function quietHours(pool, now, calendar, typical, duration = 60) {
+  if (!VISIT_LENGTHS.includes(duration) || !typical) return []
+  const candidates = []
+  for (const window of publicWindows(pool.id, now, calendar)) {
+    const first = firstVisitStart(window, now)
+    for (let start = first; start + duration <= window.end; start += 15) {
+      const end = start + duration
+      const samples = Array.from({ length: duration / 15 }, (_, i) => typical[timeLabel(start + i * 15)])
+      if (!samples.every(s => s?.days >= 2 && isCount(s.people))) continue
+      const average = samples.reduce((sum, s) => sum + s.people, 0) / samples.length
+      const overlaps = window.segments.filter(s => s.from < end && s.to > start)
+      candidates.push({
+        start, end, pct: average * 100 / pool.capacity,
+        days: Math.min(...samples.map(s => s.days)),
+        free: Math.min(...overlaps.map(s => s.free)),
+      })
+    }
   }
   const choices = []
-  for (const window of windows.sort((a, b) => a.pct - b.pct)) {
-    if (choices.every(other => Math.abs(window.start - other.start) >= 60)) choices.push(window)
+  for (const window of candidates.sort((a, b) => a.pct - b.pct || a.start - b.start)) {
+    if (choices.every(other => Math.abs(window.start - other.start) >= duration)) choices.push(window)
     if (choices.length === 2) break
   }
-  return choices
+  return choices.map(choice => ({ ...choice, pct: Math.round(choice.pct) }))
 }

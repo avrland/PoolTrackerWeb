@@ -1,14 +1,18 @@
 import os
 import uuid
 from contextlib import closing
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pandas as pd
 import psycopg2
 from psycopg2.extensions import connection as PsycopgConnection
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 from sqlalchemy.engine import URL
+
+WARSAW = ZoneInfo("Europe/Warsaw")
+HISTORY_DAYS = 14
 
 
 def get_db_config() -> dict[str, Any]:
@@ -72,7 +76,7 @@ def insert_stats(
 
 
 def get_pools_data() -> pd.DataFrame | None:
-    """Load recent pool readings from PostgreSQL into a DataFrame."""
+    """Load the previous 14 complete Warsaw days, returning None on failure."""
     engine = None
 
     try:
@@ -87,15 +91,20 @@ def get_pools_data() -> pd.DataFrame | None:
         )
         engine = create_engine(connection_url)
 
-        query = """
+        # At 00:05 in Warsaw the database's CURRENT_DATE can still be yesterday.
+        # Use calendar dates with the existing local TIMESTAMP column across DST.
+        today = datetime.now(WARSAW).date()
+        query = text("""
             SELECT *
             FROM "poolStats"
-            WHERE "date" >= CURRENT_DATE - INTERVAL '14 days'
+            WHERE "date" >= :start AND "date" < :end
             ORDER BY "date" ASC
-        """
+        """)
 
         with engine.connect() as connection:
-            df = pd.read_sql(query, connection)
+            df = pd.read_sql(query, connection, params={
+                "start": today - timedelta(days=HISTORY_DAYS), "end": today,
+            })
 
         if df.empty:
             print("No entries found in the table.")

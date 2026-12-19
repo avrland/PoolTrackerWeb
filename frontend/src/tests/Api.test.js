@@ -29,3 +29,12 @@ it('supports cancellation of obsolete date queries', async () => {
   controller.abort()
   expect(fetch.mock.calls[0][1].signal.aborted).toBe(true)
 })
+
+it('fetches the selected public day and its baseline independently of the session', async () => {
+  fetch.mockResolvedValue({ ok: true, json: async () => ({}) })
+  await fetchTimetable('2027-01-01')
+  await fetchTypical('2027-01-01')
+  expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+    '/api/timetable/?date=2027-01-01', '/api/typical/?date=2027-01-01',
+  ])
+})

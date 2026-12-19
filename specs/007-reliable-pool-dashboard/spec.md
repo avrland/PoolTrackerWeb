@@ -32,6 +32,10 @@
   potrzebna jest jawna ślizgawka. Przy braku potwierdzenia podajemy link do grafiku.
 - Kolektor zapisuje tylko kompletny i poprawny odczyt dla czterech obiektów.
   Nie uzupełnia luk zerami i nie zapisuje limitu miejsc jako liczby osób.
+  Codzienne średnie obejmują 14 poprzednich pełnych dni w Warszawie,
+  niezależnie od strefy czasowej serwera bazy. Obliczenia nie zmieniają
+  zapisanych znaczników czasu. Porównanie na wykresie obiektu przypisuje
+  opóźniony pomiar do kwadransa, zachowując dokładną godzinę odczytu.
 
 ## Planowanie i dostęp do danych
 
@@ -40,7 +44,8 @@ po dzisiejszym oraz pobyt 45, 60 lub 90 minut. Domyślna wizyta trwa godzinę.
 Wybór dnia wizyty jest niezależny od daty archiwum. Podajemy najbliższe
 dostępne godziny z grafiku także wtedy, gdy brakuje próby historycznej.
 Rekomendujemy do dwóch niepokrywających się terminów o najniższej średniej.
-Przy równej średniej pierwszeństwo ma wcześniejsza godzina. Liczba torów
+Propozycje rozpoczynają się o pełnych kwadransach. Przy równej średniej
+przed zaokrągleniem pierwszeństwo ma wcześniejsza godzina. Liczba torów
 bez rezerwacji jest dolną granicą dla całego przedziału. Nie oznacza,
 że tor jest pusty ani że ten sam tor jest wolny przez cały czas.
 

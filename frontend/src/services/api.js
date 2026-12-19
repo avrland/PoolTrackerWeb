@@ -34,7 +34,9 @@ async function requestJson(path, { headers, signal } = {}) {
 export const fetchCurrentData = () => requestJson('/api/current/')
 export const fetchAvailableDates = () => requestJson('/api/available-dates/')
 export const fetchWeather = () => requestJson('/api/weather/')
-export const fetchTimetable = () => requestJson('/api/timetable/')
+export const fetchTimetable = date => requestJson(date
+  ? `/api/timetable/?${new URLSearchParams({ date })}`
+  : '/api/timetable/')
 export const fetchTypical = date => requestJson(`/api/typical/?${new URLSearchParams({ date })}`)
 
 /** Weekdays are numbered from Monday (0) through Sunday (6). */

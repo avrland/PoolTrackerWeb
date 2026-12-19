@@ -6,19 +6,22 @@ import { useState } from 'react'
 import LineChart from './LineChart.jsx'
 import MeasurementTable from './MeasurementTable.jsx'
 import { useTheme } from '../contexts/ThemeContext.jsx'
-import { chartTheme } from './chartTheme.js'
+import { chartTheme, hasIsolatedPoints } from './chartTheme.js'
 
 export default function PoolOccupancyChart({ pool, data, isError = false, typical, date, today, selectDate, loading, failed, retry }) {
   const { theme } = useTheme()
   const palette = chartTheme(theme)
-  const points = timeline(data?.date).map(({ time, index }) => ({
+  const rows = timeline(data?.date)
+  const points = rows.map(({ time, index }) => ({
     x: time, y: measurement(data?.[pool.id], index),
   }))
   const measurementCount = points.filter(({ y }) => y !== null).length
   const [compare, setCompare] = useState(false)
   const past = date && date !== today
-  const baseline = points.map(({ x }) => {
-    const sample = typical?.[x]
+  // Use the same quarter-hour bucket as Django without moving a delayed measurement.
+  const samples = rows.map(({ time, slot }) => typical?.[time] ?? typical?.[slot])
+  const baseline = points.map(({ x }, index) => {
+    const sample = samples[index]
     return { x, y: sample?.days >= 2 && isCount(sample.people) ? sample.people : null }
   })
   const available = baseline.some(point => point.y != null)
@@ -41,7 +44,7 @@ export default function PoolOccupancyChart({ pool, data, isError = false, typica
     },
     colors: palette.series.slice(0, 2),
     stroke: { curve: 'straight', width: 3, dashArray: show ? [0, 6] : 0 },
-    markers: { size: measurementCount === 1 ? 4 : 0, hover: { size: 5 } },
+    markers: { size: hasIsolatedPoints(series) ? 4 : 0, hover: { size: 5 } },
     xaxis: {
       type: 'category',
       tickAmount: 4,
@@ -89,7 +92,7 @@ export default function PoolOccupancyChart({ pool, data, isError = false, typica
       {show && <div className="mt-3 text-sm text-on-surface-variant">
         <p>Linia przerywana pokazuje średnią dla tego dnia tygodnia z poprzednich 8 tygodni.</p>
         {difference != null && <p className="font-semibold text-on-surface mt-1">
-          {last.x} · {difference === 0 ? 'Tyle samo osób co zwykle' : `${people(difference)} ${difference > 0 ? 'więcej' : 'mniej'} niż zwykle`} · próba z {typical[last.x].days} dni
+          {last.x} · {difference === 0 ? 'Tyle samo osób co zwykle' : `${people(difference)} ${difference > 0 ? 'więcej' : 'mniej'} niż zwykle`} · próba z {samples.at(-1).days} dni
         </p>}
       </div>}
       {measurementCount > 0 && !loading && !failed && (

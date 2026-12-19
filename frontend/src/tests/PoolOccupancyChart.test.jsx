@@ -70,6 +70,13 @@ describe('PoolOccupancyChart', () => {
     expect(latestChart().series[0].data[0].y).toBe(0)
   })
 
+  it('marks separate observations even when every connecting segment is missing', () => {
+    const isolated = { date: ['2026-09-26 08:00', '2026-09-26 08:30'], small: [0, 7] }
+    render(wrap(<PoolOccupancyChart pool={POOLS[0]} data={isolated} />))
+    expect(latestChart().series[0].data.map(point => point.y)).toEqual([0, null, 7])
+    expect(latestChart().options.markers.size).toBeGreaterThan(0)
+  })
+
   it('keeps cached measurements visible after a refresh error', () => {
     render(wrap(<PoolOccupancyChart pool={POOLS[0]} data={data} isError />))
     expect(screen.getByTestId('pool-chart')).toBeInTheDocument()
