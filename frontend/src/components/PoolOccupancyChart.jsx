@@ -16,6 +16,7 @@ export default function PoolOccupancyChart({ pool, data, isError = false }) {
   const options = {
     chart: {
       type: 'line',
+      animations: { enabled: false },
       toolbar: { show: false },
       zoom: { enabled: false },
       background: 'transparent',

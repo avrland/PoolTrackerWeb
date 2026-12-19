@@ -1,10 +1,20 @@
 import DarkModeToggle from './DarkModeToggle.jsx'
-import { Link } from 'react-router-dom'
+import { Link, useLocation, useMatch, useNavigate } from 'react-router-dom'
+import Icon from './Icon.jsx'
 import CurrentStatus from './CurrentStatus.jsx'
 
 export default function Layout({ children }) {
+  const details = useMatch('/pool/:id')
+  const { state } = useLocation()
+  const navigate = useNavigate()
+
+  function returnToDashboard() {
+    if (state?.dashboardKey) navigate(-1)
+    else navigate('/', { replace: true, state: { origin: details.params.id } })
+  }
+
   return (
-    <div className="text-on-surface font-body-md min-h-screen flex flex-col relative overflow-x-hidden">
+    <div className="text-on-surface font-body-md min-h-screen flex flex-col relative overflow-x-clip">
       {/* Background Overlay */}
       <div className="fixed inset-0 z-[-1] bg-hero-pattern opacity-30"></div>
       <div className="fixed inset-0 z-[-1] bg-gradient-to-b hero-overlay from-surface-overlay/40 via-background/90 to-background"></div>
@@ -12,7 +22,12 @@ export default function Layout({ children }) {
       {/* Top App Bar */}
       <header className="app-header bg-surface-glass/70 backdrop-blur-lg border-b border-white/50 shadow-[0_2px_10px_rgba(0,0,0,0.02)] fixed top-0 w-full z-50 transition-all">
         <div className="flex items-center justify-between h-16 px-4 md:px-6 w-full max-w-container-max mx-auto">
-          <Link to="/" className="flex items-center gap-3 hover:opacity-80 transition-opacity">
+          {details ? (
+            <button onClick={returnToDashboard} className="flex items-center gap-2 min-h-11 text-primary font-bold hover:underline">
+              <Icon name="arrow_back" variant="outlined" size={22} />
+              Wszystkie obiekty
+            </button>
+          ) : <Link to="/" className="flex items-center gap-3 hover:opacity-80 transition-opacity">
             <img
               alt="Logo"
               className="w-8 h-8 rounded-lg shrink-0 shadow-sm"
@@ -21,7 +36,7 @@ export default function Layout({ children }) {
             <h1 className="font-headline-md text-lg font-bold text-primary tracking-tight">
               basen.bialystok.pl<sup className="ml-1 text-[10px] font-medium tracking-normal">beta</sup>
             </h1>
-          </Link>
+          </Link>}
 
           <CurrentStatus showTotal className="hidden sm:flex ml-3 shadow-sm" />
 
@@ -30,7 +45,7 @@ export default function Layout({ children }) {
       </header>
 
       {/* Main Canvas */}
-      <main className="flex-1 w-full max-w-container-max mx-auto px-margin-mobile pt-[104px] pb-stack-xl flex flex-col gap-stack-xl">
+      <main className={`flex-1 w-full max-w-container-max mx-auto px-margin-mobile pb-stack-xl flex flex-col gap-stack-xl ${details ? 'pt-16 lg:pt-24' : 'pt-[104px]'}`}>
         {children}
       </main>
 

@@ -15,6 +15,7 @@ vi.mock('react-apexcharts', () => ({ default: (props) => {
 vi.mock('../hooks/useCurrentData.js', () => ({ default: vi.fn() }))
 
 const data = {
+  lastsmall: 3, small_percent: 10,
   date: ['2026-09-26 08:00', '2026-09-26 08:05'],
   small: [0, 3], sport: [20, 25], family: [40, 45], ice: [60, 65],
 }
@@ -71,17 +72,17 @@ describe('PoolOccupancyChart', () => {
 })
 
 describe('PoolDetails chart placement', () => {
-  function renderDetails(isModal = false) {
+  function renderDetails() {
     return render(wrap(<MemoryRouter initialEntries={['/pool/small']}>
-      <Routes><Route path="/pool/:id" element={<PoolDetails isModal={isModal} />} /></Routes>
+      <Routes><Route path="/pool/:id" element={<PoolDetails />} /></Routes>
     </MemoryRouter>))
   }
 
-  it('places the chart above the current occupancy card in the sidebar', () => {
+  it('shows current occupancy before the daily chart', () => {
     renderDetails()
     const section = screen.getByRole('region', { name: 'Dzisiejsze obłożenie: Pływalnia Kameralna' })
-    expect(section.parentElement.tagName).toBe('ASIDE')
-    expect(section.nextElementSibling).toHaveTextContent('Aktualne obłożenie')
+    expect(screen.getByText('Aktualne obłożenie').compareDocumentPosition(section))
+      .toBe(Node.DOCUMENT_POSITION_FOLLOWING)
   })
 
   it('does not claim live occupancy or opening status without measurements', () => {
@@ -92,9 +93,11 @@ describe('PoolDetails chart placement', () => {
     expect(screen.getByText('Godziny otwarcia')).toBeInTheDocument()
   })
 
-  it('does not show the chart in the mobile panel', () => {
-    renderDetails(true)
-    expect(screen.queryByTestId('pool-chart')).not.toBeInTheDocument()
-    expect(screen.getByText('Obłożenie')).toBeInTheDocument()
+  it('keeps the object selector available while measurements load', () => {
+    useCurrentData.mockReturnValue({ isLoading: true })
+    renderDetails()
+    expect(screen.getAllByRole('link', { current: 'page' })).toHaveLength(1)
+    expect(screen.getByRole('navigation')).toHaveTextContent('Sportowa')
+    expect(screen.getByText('Godziny otwarcia')).toBeInTheDocument()
   })
 })

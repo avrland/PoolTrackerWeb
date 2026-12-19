@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="pl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Baseny · Porównanie nawigacji</title>
+<style>
+@font-face{font-family:Inter;src:url(../frontend/src/assets/fonts/InterVariable.woff2)}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.5 Inter,Arial,sans-serif;background:#e6ebf4;color:#17233d;--blue:#0057cd;--line:#dce4ef}
+button,select,a{font:inherit;font-weight:650;cursor:pointer;color:var(--blue);background:none;border:0;text-decoration:none}
+button,select{min-height:44px}
+:focus-visible{outline:3px solid #0875fd;outline-offset:2px}
+header,nav,.row,.tools,.group,.brand{display:flex;align-items:center;gap:12px}
+header,nav,.row,.tools{justify-content:space-between}
+.tools{padding:10px 3%;background:#12203c;color:white;flex-wrap:wrap;font-size:13px}
+.group{gap:4px;background:#293957;padding:4px;border-radius:12px}
+.group button{color:#dae4f6;padding:0 14px;min-height:38px;border-radius:8px}
+.group [aria-pressed=true]{background:white;color:#133770}
+#frame{max-width:100%;margin:auto;background:linear-gradient(155deg,#eaf5ff,#f8f9ff 55%);height:calc(100dvh - var(--bar,66px));overflow:auto;container-type:inline-size;scrollbar-width:thin}
+#frame.phone{width:390px;box-shadow:0 0 42px #23365420}
+header,nav{position:sticky;top:0;background:#fffffffa;padding:10px max(5cqw,(100% - 1120px)/2);z-index:2;border-bottom:1px solid var(--line);min-height:64px}
+.brand{font-size:17px;font-weight:750;color:var(--blue);letter-spacing:-.6px}
+.brand img{width:32px;border-radius:9px}
+main{max-width:1120px;width:90%;margin:30px auto 60px}
+h1,h2,p{margin:0}h1{font-size:clamp(23px,3cqw,34px);line-height:1.16;letter-spacing:-.045em}
+h2{font-size:18px;letter-spacing:-.55px}
+p,small{color:#53627a}small{font-size:12px}
+.grid,.split,.stack,.compare{display:grid;gap:18px;align-items:start}
+.grid{grid-template-columns:repeat(4,1fr);margin:24px 0}
+.split{grid-template-columns:1.12fr 1fr}
+.compare{grid-template-columns:290px minmax(0,1fr)}
+.box,.tile,.item{background:white;border:1px solid var(--line);border-radius:20px;box-shadow:0 5px 18px #253d6810;overflow:hidden}
+.pad{padding:22px}
+.tile{display:grid;text-align:center;padding:20px 12px;color:inherit;gap:2px}
+.tile:hover,.item:hover,.item[aria-current=true]{border-color:#4389ec;background:#f3f8ff}
+.tile span,.map,select{background:#eaf3ff;padding:10px 14px;border-radius:12px;color:var(--blue)}
+.tile:hover span,.map{color:white;background:var(--blue)}
+.ring{display:grid;place-items:center;margin:15px auto;background:conic-gradient(var(--tone) var(--pct),#edf1f7 0);width:84px;height:84px;border-radius:50%}
+.ring b{border-radius:50%;background:white;width:74px;height:74px;display:grid;align-content:center;font-size:23px;line-height:1.2}
+.ring small,.pct{color:var(--tone);font-weight:750}
+.hero{width:100%;height:clamp(165px,21cqw,270px);object-fit:cover;display:block}
+.map{display:block;text-align:center;margin-top:18px;padding:13px}
+.num{font-size:38px;letter-spacing:-2px;margin-right:6px}
+.pct{font-size:21px}
+.track{background:#edf1f7;border-radius:8px;margin-top:10px}
+.track div{height:8px;background:var(--tone);border-radius:8px;width:var(--pct)}
+.plot{width:100%;display:block;margin:20px 0 6px}
+.item{display:flex;align-items:center;gap:10px;padding:10px;text-align:left;color:inherit;border-radius:14px}
+.item img{width:48px;height:48px;object-fit:cover;border-radius:10px}
+.item small{display:block}.item strong{margin-left:auto;color:var(--tone)}
+.back{display:flex;align-items:center;gap:8px;padding:0}
+.back svg{width:22px}
+.compact,.sheet{display:none}
+.more{border-top:1px solid var(--line);padding-top:16px;margin-top:16px}
+@keyframes enter{from{opacity:0;transform:translateY(12px)}}
+@media(prefers-reduced-motion:no-preference){main.animate{animation:enter .2s ease-out}}
+@container(max-width:900px){
+ .grid{grid-template-columns:repeat(2,1fr);gap:10px}
+ .split,.compare{grid-template-columns:1fr}
+ .wide,aside.stack{display:none}
+ .compact{display:block}
+ .pad{padding:17px}
+ .tile{font-size:13px;padding:15px 6px}
+ .tile span{padding:10px 4px}
+ main{margin-top:20px}
+ .stack,.split{gap:14px}
+ nav{font-size:13px;gap:4px}
+ select{max-width:48%;padding:8px}
+ .split>.stack{display:contents}
+ .split>.stack>section:first-child{grid-row:1}
+ .bnav{flex-wrap:wrap}
+ .bnav select{display:none}
+ .sheet{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;width:100%}
+ .sheet button{background:#edf4ff;border-radius:10px;padding:5px 0;font-size:clamp(10px,2.9cqw,14px)}
+ .sheet [aria-current=true]{background:var(--blue);color:white}
+}
+@media(max-width:750px){.tools{justify-content:center;gap:6px;padding:6px}.tools>span{display:none}.group button{padding:0 8px;font-size:12px}}
+</style>
+<div class="tools">
+ <span><b>Makieta</b>　/　Dane przykładowe</span>
+ <div class="group"><button id="a">A · Strona</button><button id="b">B · Panel</button></div>
+ <div class="group"><button id="auto">Auto</button><button id="phone">Telefon</button></div>
+</div>
+<div id="frame"></div>
+<script>
+const pools=[
+  {
+    id: 'small',
+    label: 'Pływalnia Kameralna',
+    address: 'ul. Mazowiecka 39C',
+    city: '15-302 Białystok',
+    lastKey: 'lastsmall',
+    pctKey: 'small_percent',
+    capacity: 30,
+    image: '/assets/img/small.jpg',
+    mapsUrl: 'https://maps.app.goo.gl/YTTwYV16m3tyxoW76',
+    hours: '06:15 – 21:45',
+    description: 'Pływalnia Kameralna to przytulny obiekt idealny dla osób szukających spokoju i kameralnej atmosfery podczas treningu.',
+  },
+  {
+    id: 'sport',
+    label: 'Pływalnia Sportowa',
+    address: 'ul. Włókiennicza 4',
+    city: '15-465 Białystok',
+    lastKey: 'lastsport',
+    pctKey: 'sport_percent',
+    capacity: 105,
+    image: '/assets/img/sport.jpg',
+    mapsUrl: 'https://maps.app.goo.gl/KXXXf2iYu16VJgCz5',
+    hours: '06:15 – 21:30',
+    description: 'Pływalnia Sportowa BOSiR to nowoczesny kompleks wodny z 25-metrowym basenem sportowym i strefą rekreacyjną.',
+  },
+  {
+    id: 'family',
+    label: 'Pływalnia Rodzinna',
+    address: 'ul. Stroma 1A',
+    city: '15-661 Białystok',
+    lastKey: 'lastfamily',
+    pctKey: 'family_percent',
+    capacity: 150,
+    image: '/assets/img/family.jpg',
+    mapsUrl: 'https://maps.app.goo.gl/gpSoMPBoRtcT9dw89',
+    hours: '06:15 – 21:30',
+    description: 'Pływalnia Rodzinna oferuje szeroki wybór atrakcji dla dzieci i dorosłych, w tym zjeżdżalnie i brodziki.',
+  },
+  {
+    id: 'ice',
+    label: 'Lodowisko',
+    address: 'ul. 11 Listopada 28',
+    city: '15-320 Białystok',
+    lastKey: 'lastice',
+    pctKey: 'ice_percent',
+    capacity: 300,
+    image: '/assets/img/ice.jpg',
+    mapsUrl: 'https://maps.app.goo.gl/WTfr4wwKsGnKtJUQ9',
+    hours: 'Według grafiku ślizgawek',
+    description: 'Sztuczne lodowisko BOSiR zaprasza na ślizgawki ogólnodostępne w sezonie zimowym.',
+  },
+]
+
+
+const $=id=>document.getElementById(id), frame=$('frame'), img='../frontend/public'
+const counts=[9,61,126,69]
+pools.forEach((p,i)=>{
+ p.count=counts[i]
+ p.pct=Math.round(100*p.count/p.capacity)
+ p.style='--pct:'+p.pct+'%;--tone:'+(p.pct>=80?'#c83249':p.pct>=50?'#a56200':'#10845b')
+})
+let variant=location.search.includes('panel')?'b':'a', phone=location.search.includes('phone')
+const current=()=>pools.find(p=>p.id===location.hash.slice(1))
+const arrow='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12H3m8-8-8 8 8 8"/></svg>'
+function chart(p){
+ const pts=[8,18,14,30,22,32,28,46,36,55,48,66,59,76,68,82,72,60,78,67,p.pct]
+ const line=pts.map((v,i)=>i*20+','+(120-Math.min(99,i===20?v:v*(.55+p.pct/160))*1.12)).join(' ')
+ const y=line.split(',').pop()
+ return `<section class="box pad"><div class="row"><h2>Obłożenie dzisiaj</h2><small>W %</small></div>
+ <svg class="plot" viewBox="-4 -5 410 134" role="img" aria-label="Przykładowy przebieg obłożenia do 16:00">
+ <defs><linearGradient id="fade" x2="0" y2="1"><stop stop-color="#1776ff" stop-opacity=".24"/><stop offset="1" stop-color="#1776ff" stop-opacity=".02"/></linearGradient></defs>
+ <path d="M0 8H400 M0 64H400 M0 120H400" stroke="#dbe4f3" stroke-dasharray="4"/>
+ <polygon points="0,120 ${line} 400,120" fill="url(#fade)"/>
+ <polyline points="${line}" fill="none" stroke="#0869ed" stroke-width="3" stroke-linejoin="round"/>
+ <circle cx="400" cy="${y}" r="5" fill="#0869ed"/></svg>
+ <div class="row"><small>06:00</small><small>11:00</small><small>16:00</small></div></section>`
+}
+function dashboard(){
+ return `<header><div class="brand"><img src="${img}/assets/img/logo.png" alt="">basen.bialystok.pl</div><small>Makieta · 16:00</small></header>
+ <main><h1>Stan zajętości obiektów BOSiR</h1><div class="grid">${pools.map(p=>`<a class="tile" id="${p.id}-tile" href="#${p.id}" style="${p.style}">
+ <b>${p.label}</b><small>${p.address}</small><div class="ring"><b>${p.count}<small>${p.pct}%</small></b></div><span>Szczegóły　→</span></a>`).join('')}</div>
+ <section class="box pad"><h2>Dzisiejsza frekwencja</h2><p>Wybierz obiekt powyżej, aby zobaczyć jego wykres i godziny otwarcia.</p></section></main>`
+}
+function detail(p){
+ const panel=variant==='b'
+ const options=pools.map(q=>`<option value="${q.id}" ${q===p?'selected':''}>${q.label.replace('Pływalnia ','')}</option>`).join('')
+ const list=panel?`<aside class="stack"><h2>Obiekty BOSiR</h2>${pools.map(q=>`<button data-id="${q.id}" class="item" aria-current="${p===q}" style="${q.style}"><img src="${img+q.image}" alt=""><span>${q.label}<small>${q.address}</small></span><strong>${q.pct}%</strong></button>`).join('')}</aside>`:''
+ return `<nav class="${panel?'bnav':''}"><button class="back" id="back">${arrow}Wszystkie obiekty</button>
+ <select aria-label="Zmień obiekt" id="pick" class="${panel?'compact':''}">${options}</select>${panel?'<small>Białystok · 16:00</small><div class="sheet">'+pools.map(q=>`<button data-id="${q.id}" aria-current="${q===p}">${q.label.replace('Pływalnia ','')}<br>${q.pct}%</button>`).join('')+'</div>':''}</nav>
+ <main class="${panel?'compare':''}" style="${p.style}">${list}<div class="stack">
+ <div><h1 tabindex="-1">${p.label}</h1><p style="margin-top:6px">${p.address}, Białystok</p></div>
+ <div class="split"><section class="box"><img class="hero" src="${img+p.image}" alt="${p.label}">
+ <div class="pad"><div class="row"><b>Godziny otwarcia</b><b>${p.hours}</b></div>
+ <p class="more">${p.description}</p><a class="map" href="${p.mapsUrl}" target="_blank" rel="noopener">Otwórz w Google Maps　↗</a></div></section>
+ <div class="stack"><section class="box pad"><div class="row"><h2>Aktualne obłożenie</h2><small>Makieta · 16:00</small></div>
+ <div class="row"><div><b class="num">${p.count}</b> / ${p.capacity} osób</div><b class="pct">${p.pct}%</b></div><div class="track"><div></div></div></section>${chart(p)}</div></div></div></main>
+ `
+}
+function goBack(){
+ if(history.state?.inside)history.back()
+ else {history.replaceState({tile:current().id},'',location.pathname+location.search);render(true)}
+}
+function change(id){
+ history.replaceState(history.state,'','#'+id)
+ render()
+ $('pick').getClientRects().length?$('pick').focus():[...frame.querySelectorAll('[aria-current=true]')].find(el=>el.getClientRects().length)?.focus()
+}
+function render(focus=false){
+ const p=current()
+ for(const id of ['a','b','auto','phone'])$(id).setAttribute('aria-pressed',id===variant||id===(phone?'phone':'auto'))
+ frame.classList.toggle('phone',phone)
+ frame.innerHTML=p?detail(p):dashboard()
+ frame.scrollTop=p?0:history.state?.scroll||0
+ if(p){
+ $('back').onclick=goBack
+ $('pick').onchange=e=>change(e.target.value)
+ frame.querySelectorAll('[data-id]').forEach(el=>el.onclick=()=>change(el.dataset.id))
+ if(focus)frame.querySelector('main').classList.add('animate')
+ if(focus)frame.querySelector('h1').focus({preventScroll:true})
+ }else{
+ frame.querySelectorAll('.tile').forEach(el=>el.onclick=e=>{
+ if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return
+ e.preventDefault()
+ history.replaceState({tile:el.hash.slice(1),scroll:frame.scrollTop},'')
+ history.pushState({inside:true},'',el.hash)
+ render(true)
+ })
+ if(focus&&history.state?.tile)$(history.state.tile+'-tile')?.focus({preventScroll:true})
+ }
+}
+for(const id of ['a','b','auto','phone'])$(id).onclick=()=>{
+ if(id.length===1)variant=id
+ else phone=id==='phone'
+ render()
+}
+new ResizeObserver(()=>frame.style.setProperty('--bar',document.querySelector('.tools').offsetHeight+'px')).observe(document.querySelector('.tools'))
+onpopstate=()=>render(true)
+onkeydown=e=>{if(e.key==='Escape'&&current()&&e.target.tagName!=='SELECT')goBack()}
+render()
+</script>
+</html>

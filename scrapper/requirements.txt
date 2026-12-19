@@ -1,6 +1,6 @@
-requests
-psycopg2-binary
-schedule
-pytz
-pandas
-SQLAlchemy
+requests==2.34.2
+psycopg2-binary==2.9.13
+schedule==1.2.2
+pytz==2026.6
+pandas==3.1.2
+SQLAlchemy==2.1.10

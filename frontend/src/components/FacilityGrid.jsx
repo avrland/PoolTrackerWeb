@@ -120,7 +120,9 @@ export default function FacilityGrid({ onSessionId }) {
           <Link
             key={id}
             to={`/pool/${id}`}
-            state={window.innerWidth < 1024 ? { background: location } : { fromDashboard: true }}
+            id={`facility-${id}`}
+            state={{ dashboardKey: location.key, origin: id }}
+            style={{ scrollMarginTop: '5rem' }}
             aria-label={label}
             aria-describedby={`occupancy-${id}`}
             className="facility-card glass-card group px-2 py-4 sm:px-4 flex flex-col items-center text-center gap-3 bg-gradient-to-b from-surface-gradient/80 to-surface-glass/40 hover:-translate-y-1 hover:shadow-[0_12px_40px_rgba(0,0,0,0.08)] transition-all duration-300 border-t-white/80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
