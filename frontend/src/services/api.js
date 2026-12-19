@@ -113,3 +113,12 @@ export async function sendChatMessage(message) {
   }
   return response.json()
 }
+
+async function planningData(path) {
+  const response = await fetch(`${BASE_URL}/api/${path}`)
+  if (!response.ok) throw new Error('Dane niedostępne')
+  return response.json()
+}
+
+export const fetchTimetable = () => planningData('timetable/')
+export const fetchTypical = date => planningData(`typical/?date=${date}`)

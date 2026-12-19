@@ -1,7 +1,7 @@
 from django.db import connection
 import pandas as pd
 from django.http import JsonResponse
-from datetime import datetime, timedelta
+from datetime import datetime
 from django.core.cache import cache
 import pytz
 import requests
@@ -34,11 +34,7 @@ def update_chart(request, day):
     weekday_names_en = {0: "Monday", 1: "Tuesday", 2: "Wednesday", 3: "Thursday", 4: "Friday", 5: "Saturday", 6: "Sunday"}
     df_sunday = df[df['weekday'] == weekday_names_en[day]]
     time_sunday = df_sunday['time']
-    # T011: subtract 1h to correct scrapper's +1h offset stored in naive TIME column
-    time_sunday_formatted = [
-        (datetime.combine(datetime.today().date(), t) - timedelta(hours=1)).strftime("%H:%M")
-        for t in time_sunday
-    ]
+    time_sunday_formatted = [t.strftime("%H:%M") for t in time_sunday]
     sport = df_sunday['sport']
     family = df_sunday['family']
     small = df_sunday['small']
@@ -73,9 +69,9 @@ def get_date_data(request):
         pl = pytz.timezone('Europe/Warsaw')
         selected_datetime = datetime.strptime(selected_date, '%Y-%m-%d')
         
-        # Set time range from 6 AM to 9 PM (21:00)
+        # Set time range from 6 AM through the last evening session
         start_time = pl.localize(datetime(selected_datetime.year, selected_datetime.month, selected_datetime.day, 6, 0, 0))
-        end_time = pl.localize(datetime(selected_datetime.year, selected_datetime.month, selected_datetime.day, 21, 0, 0))
+        end_time = pl.localize(datetime(selected_datetime.year, selected_datetime.month, selected_datetime.day, 23, 59, 59))
         
         # Query database for the selected date range
         with connection.cursor() as cursor:
@@ -207,7 +203,7 @@ def api_current_view(request):
         'lastfamily': last_family,
         'lastsmall': last_small,
         'lastice': last_ice,
-        'sport_percent': round((last_sport / 105) * 100),
+        'sport_percent': round((last_sport / 120) * 100),
         'family_percent': round((last_family / 150) * 100),
         'small_percent': round((last_small / 30) * 100),
         'ice_percent': round((last_ice / 300) * 100),

@@ -1,7 +1,7 @@
 export default function FAQ() {
   return (
-    <section className="glass-card p-6 flex flex-col gap-4 bg-surface-control/60">
-      <h3 className="font-headline-sm text-[16px] font-bold text-on-surface border-b border-surface-variant/40 pb-3">Pytania i odpowiedzi</h3>
+    <details className="glass-card p-6 flex flex-col gap-4 bg-surface-control/60">
+      <summary className="cursor-pointer font-headline-sm text-[16px] font-bold text-on-surface border-b border-surface-variant/40 pb-3">Pytania i odpowiedzi</summary>
       <div className="space-y-5 pt-2">
         <div>
           <h4 className="font-headline-sm text-[14px] font-semibold text-on-surface mb-1.5 flex items-center gap-2">
@@ -27,10 +27,11 @@ export default function FAQ() {
             3. Czy zero oznacza, że obiekt jest zamknięty?
           </h4>
           <p className="font-body-sm text-[13px] text-on-surface-variant leading-relaxed pl-3.5">
-            Zero oznacza, że podczas pomiaru w obiekcie nie było osób. Godziny otwarcia znajdziesz w szczegółach obiektu.
+            Zero oznacza, że podczas pomiaru w obiekcie nie było osób. Status wynika z godzin korzystania z basenu i grafiku BOSiR. Przed wizytą sprawdź komunikaty o zmianach.
           </p>
         </div>
+        <p className="text-sm text-on-surface-variant">Pomiar odbywa się co 15 minut. Po 20 minutach dane uznajemy za nieaktualne. Polecamy pływalnię o najniższym procencie zajętości spośród dostępnych z ponad 30 minutami do zamknięcia.</p>
       </div>
-    </section>
+    </details>
   )
 }

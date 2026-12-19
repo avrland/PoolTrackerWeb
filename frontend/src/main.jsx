@@ -1,3 +1,4 @@
+import { PlanningProvider } from './contexts/Planning.jsx'
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
@@ -20,7 +21,7 @@ ReactDOM.createRoot(document.getElementById('root')).render(
     <ThemeProvider>
       <QueryClientProvider client={queryClient}>
         <BrowserRouter>
-          <App />
+          <PlanningProvider><App /></PlanningProvider>
         </BrowserRouter>
       </QueryClientProvider>
     </ThemeProvider>

@@ -1,4 +1,5 @@
-import { render, screen } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter, Routes, Route } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ThemeProvider } from '../contexts/ThemeContext.jsx'
@@ -6,6 +7,8 @@ import PoolOccupancyChart from '../components/PoolOccupancyChart.jsx'
 import PoolDetails from '../pages/PoolDetails.jsx'
 import { POOLS } from '../components/FacilityGrid.jsx'
 import useCurrentData from '../hooks/useCurrentData.js'
+
+const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 
 const chart = vi.hoisted(() => vi.fn())
 vi.mock('react-apexcharts', () => ({ default: (props) => {
@@ -19,7 +22,7 @@ const data = {
   date: ['2026-09-26 08:00', '2026-09-26 08:05'],
   small: [0, 3], sport: [20, 25], family: [40, 45], ice: [60, 65],
 }
-const wrap = (ui) => <ThemeProvider>{ui}</ThemeProvider>
+const wrap = (ui) => <QueryClientProvider client={client}><ThemeProvider>{ui}</ThemeProvider></QueryClientProvider>
 const latestChart = () => chart.mock.calls.at(-1)[0]
 
 beforeEach(() => {
@@ -37,6 +40,15 @@ describe('PoolOccupancyChart', () => {
     expect(latestChart().options.yaxis.min).toBe(0)
     expect(latestChart().options.tooltip.y.formatter(25)).toBe('25 os.')
     expect(latestChart().options.tooltip.x.formatter(1, { dataPointIndex: 1 })).toBe('08:05')
+  })
+
+  it('compares matching times with a dashed mean and a counted sample', () => {
+    const typical = { '08:05': { days: 4, people: 5 }, '08:00': { days: 1, people: 8 } }
+    render(wrap(<PoolOccupancyChart pool={POOLS[0]} data={data} selectDate={vi.fn()} typical={typical} />))
+    fireEvent.click(screen.getByLabelText('Pokaż typową zajętość'))
+    expect(latestChart().series[1].data.map(p => p.y)).toEqual([null, 5])
+    expect(latestChart().options.stroke.dashArray).toEqual([0, 6])
+    expect(screen.getByText(/2 osoby mniej niż zwykle · próba z 4 dni/)).toBeInTheDocument()
   })
 
   it('replaces the series when the selected pool changes', () => {

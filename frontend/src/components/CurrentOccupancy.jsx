@@ -11,7 +11,7 @@ const POOLS = [
     icon: '🏊',
     lastKey: 'lastsport',
     pctKey: 'sport_percent',
-    capacity: 105,
+    capacity: 120,
     address: 'Włókiennicza 4, 15-465 Białystok',
     mapsUrl: 'https://maps.app.goo.gl/KXXXf2iYu16VJgCz5',
     hours: {

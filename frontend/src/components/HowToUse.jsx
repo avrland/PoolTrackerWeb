@@ -1,7 +1,7 @@
 import Icon from './Icon.jsx'
 export default function HowToUse() {
   return (
-    <details open className="glass-card self-start p-5 bg-surface-control/40 group">
+    <details className="glass-card self-start p-5 bg-surface-control/40 group">
       <summary className="flex items-center justify-between cursor-pointer list-none group-open:mb-4 group-open:border-b border-outline-variant/20 group-open:pb-3">
         <div className="flex items-center gap-2 text-primary">
           <Icon name="info" variant="rounded" size={22} />

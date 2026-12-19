@@ -1,8 +1,10 @@
+import { people } from '../planning.js'
+import { useState } from 'react'
 import Chart from 'react-apexcharts'
 import { useTheme } from '../contexts/ThemeContext.jsx'
 import { chartTheme } from './chartTheme.js'
 
-export default function PoolOccupancyChart({ pool, data, isError = false }) {
+export default function PoolOccupancyChart({ pool, data, isError = false, typical, date, today, selectDate, loading, failed }) {
   const { theme } = useTheme()
   const palette = chartTheme(theme)
   const dates = Array.isArray(data?.date) ? data.date : []
@@ -13,6 +15,18 @@ export default function PoolOccupancyChart({ pool, data, isError = false }) {
     y: Number.isFinite(values[index]) ? values[index] : null,
   }))
   const measurementCount = points.filter(({ y }) => y !== null).length
+  const [compare, setCompare] = useState(false)
+  const past = date && date !== today
+  const baseline = points.map(({ x }) => {
+    const sample = typical?.[x]
+    return { x, y: sample?.days >= 2 ? sample.people : null }
+  })
+  const available = baseline.some(point => point.y != null)
+  const show = compare && available
+  const last = baseline.at(-1)
+  const difference = last?.y != null && points.at(-1)?.y != null ? points.at(-1).y - last.y : null
+  const series = [{ name: pool.label, data: points }]
+  if (show) series.push({ name: 'Typowa zajętość', data: baseline })
   const options = {
     chart: {
       type: 'line',
@@ -23,8 +37,8 @@ export default function PoolOccupancyChart({ pool, data, isError = false }) {
       foreColor: palette.text,
       fontFamily: 'Inter, system-ui, sans-serif',
     },
-    colors: [palette.series[0]],
-    stroke: { curve: 'smooth', width: 3 },
+    colors: palette.series.slice(0, 2),
+    stroke: { curve: 'straight', width: 3, dashArray: show ? [0, 6] : 0 },
     markers: { size: measurementCount === 1 ? 4 : 0, hover: { size: 5 } },
     xaxis: {
       type: 'category',
@@ -39,7 +53,7 @@ export default function PoolOccupancyChart({ pool, data, isError = false }) {
       decimalsInFloat: 0,
       labels: { style: { colors: palette.muted, fontSize: '11px' } },
     },
-    legend: { show: false },
+    legend: { show },
     dataLabels: { enabled: false },
     tooltip: {
       theme,
@@ -50,19 +64,35 @@ export default function PoolOccupancyChart({ pool, data, isError = false }) {
   }
 
   return (
-    <section aria-label={`Dzisiejsze obłożenie: ${pool.label}`} className="min-w-0 bg-surface-container-lowest border border-outline-variant rounded-xl p-stack-md shadow-md">
-      <h3 className="font-headline-sm text-headline-sm text-on-surface font-semibold">Wykres obłożenia – Dzisiaj</h3>
+    <section aria-label={`${past ? date : 'Dzisiejsze obłożenie'}: ${pool.label}`} className="min-w-0 bg-surface-container-lowest border border-outline-variant rounded-xl p-stack-md shadow-md">
+      <h3 className="font-headline-sm text-headline-sm text-on-surface font-semibold">Wykres obłożenia – {past ? date.split('-').reverse().join('.') : 'Dzisiaj'}</h3>
+      {selectDate && <div className="flex flex-wrap gap-3 items-center mt-3">
+        <input aria-label="Wybierz datę" type="date" max={today} value={date}
+          className="p-2 rounded-lg bg-surface-control border border-outline-variant"
+          onChange={event => event.target.value && event.target.value <= today && selectDate(event.target.value)} />
+        {past && <button className="font-semibold text-primary" onClick={() => selectDate(today)}>Dzisiaj</button>}
+        {available && <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={compare} onChange={event => setCompare(event.target.checked)} />
+          Pokaż typową zajętość
+        </label>}
+      </div>}
       <p className="text-body-sm text-on-surface-variant mt-1">Liczba osób w ciągu dnia</p>
       {isError && measurementCount > 0 && <p role="status" className="text-xs text-on-surface-variant mt-2">Dane nieaktualne</p>}
       <div className="h-[220px] mt-2">
-        {measurementCount > 0 ? (
-          <Chart type="line" height={220} options={options} series={[{ name: pool.label, data: points }]} />
+        {loading ? <p>Ładowanie wykresu…</p> : failed ? <p role="alert">Nie udało się pobrać pomiarów.</p> : measurementCount > 0 ? (
+          <Chart type="line" height={220} options={options} series={series} />
         ) : (
           <div className="h-full flex items-center justify-center text-center text-body-sm text-on-surface-variant">
-            Brak danych z bieżącego dnia.
+            {past ? 'Brak danych z wybranego dnia.' : 'Brak danych z bieżącego dnia.'}
           </div>
         )}
       </div>
+      {show && <div className="mt-3 text-sm text-on-surface-variant">
+        <p>Linia przerywana pokazuje średnią dla tego dnia tygodnia z poprzednich 8 tygodni.</p>
+        {difference != null && <p className="font-semibold text-on-surface mt-1">
+          {last.x} · {difference === 0 ? 'Tyle samo osób co zwykle' : `${people(difference)} ${difference > 0 ? 'więcej' : 'mniej'} niż zwykle`} · próba z {typical[last.x].days} dni
+        </p>}
+      </div>}
     </section>
   )
 }

@@ -190,7 +190,7 @@ export default function TodayChart({ sessionId }) {
         ]
         return (
           <div className="h-full relative">
-            {isError && <span role="status" className="absolute top-0 right-0 z-10 text-xs text-on-surface-variant">Dane nieaktualne</span>}
+            {(isError || (isToday && todayQuery.status === 'stale')) && <span role="status" className="absolute top-0 right-0 z-10 text-xs text-on-surface-variant">Dane nieaktualne</span>}
              <Chart
               type="line"
               height="100%"

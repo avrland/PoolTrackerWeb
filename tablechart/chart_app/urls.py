@@ -1,7 +1,9 @@
 from django.urls import path
-from . import views
+from . import views, planning
 
 urlpatterns = [
+    path('api/timetable/', planning.timetable),
+    path('api/typical/', planning.typical),
     path('update_chart/stats<int:day>', views.update_chart),
     path('get_date_data/', views.get_date_data, name='get_date_data'),
     path('api/available-dates/', views.api_available_dates_view, name='api_available_dates'),

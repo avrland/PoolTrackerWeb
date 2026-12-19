@@ -1,8 +1,11 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter, useNavigate } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { ThemeProvider } from '../contexts/ThemeContext.jsx'
 import App from '../App.jsx'
+
+const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 
 vi.mock('../pages/Dashboard.jsx', async () => ({
   default: (await import('../components/FacilityGrid.jsx')).default,
@@ -21,7 +24,7 @@ function BrowserBack() {
 }
 
 function mount(path = '/') {
-  render(<ThemeProvider><MemoryRouter initialEntries={[path]}><BrowserBack /><App /></MemoryRouter></ThemeProvider>)
+  render(<QueryClientProvider client={client}><ThemeProvider><MemoryRouter initialEntries={[path]}><BrowserBack /><App /></MemoryRouter></ThemeProvider></QueryClientProvider>)
 }
 
 beforeEach(() => vi.stubGlobal('scrollTo', vi.fn()))
