@@ -41,7 +41,11 @@ docker compose logs -f scrapper
 ```
 
 The scheduler fetches data every 15 minutes and updates generated history data
-once per day.
+at 00:05 Europe/Warsaw. Requests have a 3 s connection timeout and a 10 s
+read timeout. A transport error, an invalid response, a duplicate entry or
+a missing facility skips that reading. The next scheduled job still runs.
+The source must provide all four current counts. The collector does not
+substitute a capacity or a zero for missing data.
 
 History averages use 15-minute slots (for example, 08:00:01 and 08:14:59
 belong to 08:00). Raw reading timestamps are preserved. Each refresh replaces
@@ -70,7 +74,7 @@ The source API returns entries like:
 [
   {
     "title": "Pływalnia Sportowa",
-    "content": "Aktualnie na pływalni: 96 osób<br />Maksymalnie: 105 osób"
+    "content": "Aktualnie na pływalni: 96 osób<br />Maksymalnie: 120 osób"
   },
   {
     "title": "Pływalnia Rodzinna",

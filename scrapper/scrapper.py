@@ -1,54 +1,113 @@
-import requests
-import json
-from db_handler import insert_stats, update_history
-from datetime import datetime, timedelta
-import schedule
+"""Collect complete quarter-hour readings without stopping the scheduler on failure."""
+
+import logging
+import re
 import time
-import pytz 
+from collections.abc import Callable
+from datetime import datetime
+from html import unescape
+from zoneinfo import ZoneInfo
 
-def single_api_request():
+import requests
+import schedule
+
+if __package__:
+    from .db_handler import insert_stats, update_history
+else:  # The Docker entry point runs python scrapper.py.
+    from db_handler import insert_stats, update_history
+
+
+logger = logging.getLogger(__name__)
+SOURCE_URL = "https://miejskoaktywni.pl/api/activities_table_items"
+WARSAW = ZoneInfo("Europe/Warsaw")
+FACILITIES = {
+    "sportowa": "sport",
+    "rodzinna": "family",
+    "kameralna": "small",
+    "lodowisko": "ice",
+}
+MAX_INTEGER = 2**31 - 1  # PostgreSQL INTEGER
+COUNT = re.compile(
+    r"^\s*(?:(?:aktualnie|obecnie|liczba osób)(?:\s+na\s+\w+)?"
+    r"|na\s+(?:pływalni|ślizgawce|lodowisku))\s*:\s*([0-9]+)(?=\s|$)",
+    re.IGNORECASE | re.MULTILINE,
+)
+
+
+def parse_reading(items: object) -> dict[str, int]:
+    """Return one count per facility or raise ValueError for an unusable snapshot."""
+    if not isinstance(items, list):
+        raise ValueError("Expected an activity list")
+
+    counts = {}
+    for item in items:
+        if not isinstance(item, dict) or not isinstance(item.get("title"), str):
+            continue
+        title = item["title"].casefold()
+        pool = next((key for name, key in FACILITIES.items() if name in title), None)
+        if pool is None:
+            continue
+        content = item.get("content")
+        if pool in counts or not isinstance(content, str):
+            raise ValueError("Ambiguous activity")
+        # A second number on the card can be the capacity, even on closure days.
+        lines = re.sub(r"<br\b[^>]*>", "\n", content, flags=re.IGNORECASE)
+        matches = COUNT.findall(unescape(re.sub(r"<[^>]*>", " ", lines)))
+        if len(matches) != 1 or int(matches[0]) > MAX_INTEGER:
+            raise ValueError("Invalid current occupancy")
+        counts[pool] = int(matches[0])
+
+    if len(counts) != len(FACILITIES):
+        raise ValueError("Incomplete activity list")
+    return counts
+
+
+def single_api_request() -> dict[str, int] | None:
+    """Fetch one complete snapshot, skipping transport errors and invalid responses."""
     try:
-        response = requests.get('https://miejskoaktywni.pl/api/activities_table_items')
-        json_data = json.loads(response.text)
-    except requests.exceptions.ConnectionError:
-        print("Error connecting to the API")
+        response = requests.get(SOURCE_URL, timeout=(3, 10))
+        response.raise_for_status()
+        return parse_reading(response.json())
+    except (requests.RequestException, ValueError) as error:
+        logger.warning("Skipping source reading (%s)", type(error).__name__)
         return None
-    single_scrap = {}
-    for x in json_data:
-        title = x.get('title', None)
-        string = x.get('content', None)
-        start_index = string.find(':') + 2
-        end_index = string.find(' ', start_index)
-        variable = string[start_index:end_index]
-        variable = int(variable)
-        if "sportowa" in title.lower():
-            single_scrap['sport'] = variable
-        elif "rodzinna" in title.lower():
-            single_scrap['family'] = variable
-        elif "kameralna" in title.lower():
-            single_scrap['small'] = variable
-        elif "lodowisko" in title.lower():
-            single_scrap['ice'] = variable
-    return single_scrap
 
-def push_to_db():
-    pl = pytz.timezone('Europe/Warsaw')
-    new_time = datetime.now().astimezone(pl)
-    single_scrap_content = single_api_request()
-    if single_scrap_content is None:
-        print("Error receiving data from API.")
-        return
-    print(str(new_time), str(single_scrap_content))
-    sport, family, small, ice = single_scrap_content['sport'], single_scrap_content['family'], single_scrap_content['small'], single_scrap_content['ice']
-    insert_stats(new_time, people_sport=sport, people_family=family, people_small=small, people_ice=ice)
-    
-schedule.every().hour.at(":00").do(push_to_db)
-schedule.every().hour.at(":15").do(push_to_db)
-schedule.every().hour.at(":30").do(push_to_db)
-schedule.every().hour.at(":45").do(push_to_db)
-schedule.every().day.at("00:05").do(update_history)
 
-print("Scheduler started.")
-while True:
-    schedule.run_pending()
-    time.sleep(1)
+def push_to_db() -> None:
+    """Store the snapshot with the Warsaw time at which collection started."""
+    timestamp = datetime.now(WARSAW)
+    counts = single_api_request()
+    if counts is not None:
+        insert_stats(
+            timestamp,
+            people_sport=counts["sport"],
+            people_family=counts["family"],
+            people_small=counts["small"],
+            people_ice=counts["ice"],
+        )
+
+
+def _run_job(job: Callable[[], None], name: str) -> None:
+    # Let schedule advance next_run even if this job fails unexpectedly.
+    try:
+        job()
+    except Exception as error:
+        logger.error("%s failed (%s), keeping schedule", name, type(error).__name__)
+
+
+def build_scheduler() -> schedule.Scheduler:
+    """Register local Warsaw jobs without starting them when this module is imported."""
+    scheduler = schedule.Scheduler()
+    for minute in ("00", "15", "30", "45"):
+        scheduler.every().hour.at(f":{minute}").do(_run_job, push_to_db, "Reading")
+    scheduler.every().day.at("00:05", "Europe/Warsaw").do(_run_job, update_history, "History")
+    return scheduler
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO)
+    jobs = build_scheduler()
+    logger.info("Scheduler started.")
+    while True:
+        jobs.run_pending()
+        time.sleep(1)
