@@ -1,4 +1,5 @@
 import unittest
+from datetime import datetime
 from unittest.mock import Mock, patch
 
 import requests
@@ -78,7 +79,9 @@ class ReadingTests(unittest.TestCase):
         scrapper.push_to_db()
         insert.assert_called_once()
 
-    def test_scheduler_survives_an_exception_and_has_no_import_time_jobs(self) -> None:
+    @patch.object(scrapper, "datetime", wraps=datetime)
+    def test_scheduler_survives_an_exception_and_has_no_import_time_jobs(self, clock: Mock) -> None:
+        clock.now.return_value = datetime(2026, 12, 19, 12, tzinfo=scrapper.WARSAW)
         self.assertFalse(scrapper.schedule.jobs)
         with patch.object(scrapper, "push_to_db") as push, patch.object(scrapper, "update_history") as history:
             jobs = scrapper.build_scheduler()
@@ -93,3 +96,57 @@ class ReadingTests(unittest.TestCase):
             self.assertEqual(push.call_count, 4)
             self.assertEqual(history.call_count, 1)
             self.assertEqual(len(jobs.jobs), 5)
+
+
+class HistoryScheduleTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.clock = self.enterContext(patch.object(scrapper, "datetime", wraps=datetime))
+        self.refresh = self.enterContext(patch.object(scrapper, "update_history", return_value=True))
+        self.jobs = scrapper.build_scheduler()
+
+    def tick(self, when: str) -> None:
+        self.clock.now.return_value = datetime.fromisoformat(when).astimezone(scrapper.WARSAW)
+        history, = [job for job in self.jobs.jobs if job.unit != "hours"]
+        self.assertEqual((history.unit, history.interval), ("minutes", 1))
+        history.run()
+
+    def test_after_restart_runs_once_even_when_the_scheduled_time_was_missed(self) -> None:
+        self.refresh.assert_not_called()
+        self.tick("2026-12-19T17:13:00+01:00")
+        self.tick("2026-12-19T17:28:00+01:00")
+        self.tick("2026-12-20T00:04:59+01:00")
+        self.refresh.assert_called_once_with()
+        self.tick("2026-12-20T00:05:00+01:00")
+        self.tick("2026-12-20T00:06:00+01:00")
+        self.assertEqual(self.refresh.call_count, 2)
+
+    def test_waits_until_warsaw_midnight_plus_five_even_across_dst(self) -> None:
+        self.tick("2026-03-28T23:04:00Z")
+        self.refresh.assert_not_called()
+        self.tick("2026-03-28T23:05:00Z")
+        self.tick("2026-03-29T22:04:00Z")
+        self.refresh.assert_called_once_with()
+        self.tick("2026-03-29T22:05:00Z")
+        self.assertEqual(self.refresh.call_count, 2)
+
+    def test_retries_a_failed_read_write_or_exception_then_stops_after_success(self) -> None:
+        self.refresh.side_effect = [False, RuntimeError("sensitive details"), True]
+        self.tick("2026-12-20T00:05:00+01:00")
+        self.tick("2026-12-20T00:19:00+01:00")
+        self.refresh.assert_called_once_with()
+        with self.assertLogs(scrapper.__name__, level="ERROR") as logs:
+            self.tick("2026-12-20T00:20:00+01:00")
+        self.assertNotIn("sensitive details", str(logs.output))
+        self.tick("2026-12-20T00:34:00+01:00")
+        self.assertEqual(self.refresh.call_count, 2)
+        self.tick("2026-12-20T00:35:00+01:00")
+        self.tick("2026-12-20T14:00:00+01:00")
+        self.assertEqual(self.refresh.call_count, 3)
+
+    def test_a_late_failure_does_not_delay_the_next_days_run(self) -> None:
+        self.refresh.return_value = False
+        self.tick("2026-12-20T23:57:00+01:00")
+        self.tick("2026-12-21T00:01:00+01:00")
+        self.refresh.assert_called_once_with()
+        self.tick("2026-12-21T00:05:00+01:00")
+        self.assertEqual(self.refresh.call_count, 2)

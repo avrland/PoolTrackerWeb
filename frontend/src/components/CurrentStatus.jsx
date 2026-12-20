@@ -26,7 +26,15 @@ export default function CurrentStatus({ showTotal = false, className = '' }) {
           ? 'bg-primary/10 border-primary/10 text-primary'
           : 'bg-surface-container border-outline-variant/30 text-on-surface-variant'}`}
       >
-        <span aria-hidden="true" className={`w-2 h-2 rounded-full shrink-0 ${live ? 'bg-primary' : 'bg-outline'}`} />
+        {status === 'loading' ? (
+          <span aria-hidden="true" className="loading-wave inline-flex items-center gap-1 h-4 text-primary">
+            <span />
+            <span />
+            <span />
+          </span>
+        ) : (
+          <span aria-hidden="true" className={`w-2 h-2 rounded-full shrink-0 ${live ? 'bg-primary' : 'bg-outline'}`} />
+        )}
         {statusText(current, showTotal)}
       </span>
       {!showTotal && status !== 'loading' && (

@@ -1,3 +1,4 @@
+import { ChartSkeleton } from './Skeleton.jsx'
 import { isCount, people } from '../planning.js'
 import { measurement, timeline } from '../chartData.js'
 import DateNavigator from './DateNavigator.jsx'
@@ -81,7 +82,7 @@ export default function PoolOccupancyChart({ pool, data, isError = false, typica
       <p className="text-body-sm text-on-surface-variant mt-1">Liczba osób w ciągu dnia</p>
       {isError && measurementCount > 0 && <p role="status" className="text-xs text-on-surface-variant mt-2">Dane nieaktualne</p>}
       <div className="h-[220px] mt-2">
-        {loading ? <p>Ładowanie wykresu…</p> : failed ? <ChartError retry={retry} /> : measurementCount > 0 ? (
+        {loading ? <ChartSkeleton /> : failed ? <ChartError retry={retry} /> : measurementCount > 0 ? (
           <LineChart type="line" height={220} options={options} series={series} />
         ) : (
           <div className="h-full flex items-center justify-center text-center text-body-sm text-on-surface-variant">

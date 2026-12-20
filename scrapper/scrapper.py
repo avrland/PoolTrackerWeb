@@ -4,7 +4,7 @@ import logging
 import re
 import time
 from collections.abc import Callable
-from datetime import datetime
+from datetime import datetime, timedelta
 from html import unescape
 
 import requests
@@ -25,6 +25,7 @@ FACILITIES = {
     "lodowisko": "ice",
 }
 MAX_INTEGER = 2**31 - 1  # PostgreSQL INTEGER
+HISTORY_RETRY_SECONDS = 15 * 60
 COUNT = re.compile(
     r"^\s*(?:(?:aktualnie|obecnie|liczba osób)(?:\s+na\s+\w+)?"
     r"|na\s+(?:pływalni|ślizgawce|lodowisku))\s*:\s*([0-9]+)(?=\s|$)",
@@ -93,12 +94,35 @@ def _run_job(job: Callable[[], None], name: str) -> None:
         logger.error("%s failed (%s), keeping schedule", name, type(error).__name__)
 
 
+class _HistoryRefresh:
+    """Catch up after restarts without reading the database on every tick."""
+
+    def __init__(self) -> None:
+        self.next_attempt = 0.0
+
+    def __call__(self) -> None:
+        now = datetime.now(WARSAW)
+        if now.timestamp() < self.next_attempt:
+            return
+        due = now.replace(hour=0, minute=5, second=0, microsecond=0)
+        if now < due:
+            self.next_attempt = due.timestamp()
+            return
+
+        # Schedule the retry before entering the job so exceptions also back off.
+        tomorrow = (due + timedelta(days=1)).timestamp()
+        self.next_attempt = min(now.timestamp() + HISTORY_RETRY_SECONDS, tomorrow)
+        if update_history():
+            self.next_attempt = tomorrow
+            logger.info("History refreshed for %s", now.date())
+
+
 def build_scheduler() -> schedule.Scheduler:
     """Register local Warsaw jobs without starting them when this module is imported."""
     scheduler = schedule.Scheduler()
     for minute in ("00", "15", "30", "45"):
         scheduler.every().hour.at(f":{minute}").do(_run_job, push_to_db, "Reading")
-    scheduler.every().day.at("00:05", "Europe/Warsaw").do(_run_job, update_history, "History")
+    scheduler.every().minute.at(":00").do(_run_job, _HistoryRefresh(), "History")
     return scheduler
 
 

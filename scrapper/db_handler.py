@@ -1,7 +1,8 @@
+import logging
 import os
 import uuid
 from contextlib import closing
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -11,6 +12,7 @@ from psycopg2.extensions import connection as PsycopgConnection
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import URL
 
+logger = logging.getLogger(__name__)
 WARSAW = ZoneInfo("Europe/Warsaw")
 HISTORY_DAYS = 14
 POOLS = ("sport", "family", "small", "ice")
@@ -74,11 +76,11 @@ def insert_stats(
                 with connection.cursor() as cursor:
                     cursor.execute(insert_query, values)
     except (psycopg2.Error, RuntimeError) as error:
-        print(f"Error inserting data into the database: {error}")
+        logger.error("Measurement insert failed (%s)", type(error).__name__)
 
 
-def get_pools_data() -> pd.DataFrame | None:
-    """Load the previous 14 complete Warsaw days, returning None on failure."""
+def get_pools_data(as_of: date | None = None) -> pd.DataFrame | None:
+    """Load 14 complete Warsaw days before as_of (default today), or None on failure."""
     engine = None
 
     try:
@@ -95,7 +97,7 @@ def get_pools_data() -> pd.DataFrame | None:
 
         # At 00:05 in Warsaw the database's CURRENT_DATE can still be yesterday.
         # Use calendar dates with the existing local TIMESTAMP column across DST.
-        today = datetime.now(WARSAW).date()
+        today = as_of or datetime.now(WARSAW).date()
         query = text("""
             SELECT *
             FROM "poolStats"
@@ -108,16 +110,10 @@ def get_pools_data() -> pd.DataFrame | None:
                 "start": today - timedelta(days=HISTORY_DAYS), "end": today,
             })
 
-        if df.empty:
-            print("No entries found in the table.")
-
         return df
 
-    except (psycopg2.Error, RuntimeError) as error:
-        print(f"Error accessing database: {error}")
-        return None
     except Exception as error:
-        print(f"Unexpected error accessing database: {error}")
+        logger.error("History read failed (%s), preserving previous averages", type(error).__name__)
         return None
     finally:
         if engine is not None:
@@ -146,11 +142,15 @@ def _history_count(value: float) -> int | None:
     return None if pd.isna(value) else int(value)
 
 
-def replace_history_from_df(df: pd.DataFrame) -> pd.DataFrame | None:
-    """Atomically replace derived history, preserving the old snapshot on failure."""
+def replace_history_from_df(
+    df: pd.DataFrame, *, refreshed_at: datetime | None = None,
+) -> pd.DataFrame | None:
+    """Replace the snapshot atomically, recording one Warsaw wall time for all rows."""
+    started = refreshed_at or datetime.now(WARSAW)
+    stamp = started.astimezone(WARSAW).replace(tzinfo=None)
     insert_query = """
-        INSERT INTO poolstats_history (guid, weekday, time, sport, family, small, ice)
-        VALUES (%s, %s, %s, %s, %s, %s, %s)
+        INSERT INTO poolstats_history (guid, weekday, time, sport, family, small, ice, update_datetime)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
     """
 
     try:
@@ -169,25 +169,26 @@ def replace_history_from_df(df: pd.DataFrame) -> pd.DataFrame | None:
                                 row.weekday,
                                 row.time,
                                 *(_history_count(getattr(row, pool)) for pool in POOLS),
+                                stamp,
                             ),
                         )
 
         return df
 
     except (psycopg2.Error, RuntimeError) as error:
-        print(f"Error accessing database: {error}")
+        logger.error("History replacement failed (%s), preserving previous averages", type(error).__name__)
         return None
 
 
-def update_history() -> None:
-    """Refresh the generated history table from recent scraper readings."""
-    df = get_pools_data()
+def update_history() -> bool:
+    """Return True after a committed refresh, including a valid empty snapshot."""
+    started = datetime.now(WARSAW)
+    df = get_pools_data(started.date())
     if df is None:
-        print("Could not load pool stats; preserving existing history.")
-        return
+        return False
 
     df_stats = generate_stats(df) if not df.empty else pd.DataFrame()
-    replace_history_from_df(df_stats)
+    return replace_history_from_df(df_stats, refreshed_at=started) is not None
 
 
 if __name__ == "__main__":
