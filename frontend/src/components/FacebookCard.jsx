@@ -13,7 +13,7 @@ export default function FacebookCard() {
         </div>
       </div>
       <a 
-        className="px-5 py-2.5 bg-[#1877F2] text-white text-[13px] rounded-xl hover:bg-[#0c62d4] shadow-sm transition-colors font-semibold text-center w-full md:w-auto mt-2" 
+        className="px-5 py-2.5 bg-primary text-on-primary text-[13px] rounded-xl hover:underline shadow-sm transition-colors font-semibold text-center w-full md:w-auto mt-2"
         href="https://www.facebook.com/basenbialystok/"
         target="_blank"
         rel="noopener noreferrer"

@@ -10,17 +10,22 @@ export default function App() {
 
   useLayoutEffect(() => {
     const { pathname, key, state } = location
+    const from = previous.current
+    previous.current = location
+    if (from?.pathname === pathname) return
+    window.poolTraffic?.page(pathname)
     if (pathname === '/') {
-      const origin = previous.current?.dashboardKey === key ? previous.current.origin : state?.origin
+      const source = from?.state?.dashboardKey === key ? from.state : state
+      const origin = source?.origin
       if (origin) {
-        const tile = document.getElementById(`facility-${origin}`)
+        const tile = document.getElementById(`${source.comparison ? 'compare' : 'facility'}-${origin}`)
+          ?? document.getElementById('compare-toggle')
         tile?.focus({ preventScroll: true })
         tile?.scrollIntoView?.({ block: 'nearest' })
       }
     } else {
       window.scrollTo(0, 0)
     }
-    previous.current = state
   }, [location])
 
   return (

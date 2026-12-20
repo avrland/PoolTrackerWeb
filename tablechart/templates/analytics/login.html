@@ -1,0 +1,13 @@
+{% extends "analytics/base.html" %}
+{% block content %}
+<section class="login">
+<h1>Panel statystyk</h1>
+<p>Zaloguj się jako administrator.</p>
+{% if form.errors %}<p role="alert">Nie udało się zalogować. Sprawdź dane i uprawnienia konta.</p>{% endif %}
+<form method="post">{% csrf_token %}
+<label>Login {{ form.username }}</label>
+<label>Hasło {{ form.password }}</label>
+<button>Zaloguj się →</button>
+</form>
+</section>
+{% endblock %}

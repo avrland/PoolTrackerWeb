@@ -6,9 +6,14 @@ import { ThemeProvider } from '../contexts/ThemeContext.jsx'
 import DarkModeToggle from '../components/DarkModeToggle.jsx'
 import TodayChart from '../components/TodayChart.jsx'
 import HistoricalChart from '../components/HistoricalChart.jsx'
+import { chartTheme } from '../components/chartTheme.js'
+
+vi.mock('../contexts/Planning.jsx', () => ({
+  usePlanning: () => ({ now: { day: '2026-05-06', weekday: 3, minutes: 603 } }),
+}))
 
 vi.mock('@tanstack/react-query', () => ({ useQuery: vi.fn() }))
-vi.mock('react-apexcharts', () => ({
+vi.mock('../components/LineChart.jsx', () => ({
   default: ({ options }) => <output data-testid="chart-options">{JSON.stringify(options)}</output>,
 }))
 import { useQuery } from '@tanstack/react-query'
@@ -107,8 +112,25 @@ describe('theme preference', () => {
 })
 
 describe('chart theme changes', () => {
+  it.each([['light', '#faf8ff'], ['dark', '#272a32']])(
+    'keeps strokes and axis text legible on the %s chart surface', (theme, background) => {
+      function luminance(hex) {
+        const [r, g, b] = hex.match(/[0-9a-f]{2}/gi)
+          .map(channel => Number.parseInt(channel, 16) / 255)
+          .map(value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4)
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+      }
+      function contrast(hex) {
+        const [low, high] = [luminance(hex), luminance(background)].sort((a, b) => a - b)
+        return (high + 0.05) / (low + 0.05)
+      }
+      const palette = chartTheme(theme)
+      for (const stroke of palette.series) expect(contrast(stroke)).toBeGreaterThanOrEqual(3)
+      for (const text of [palette.text, palette.muted]) expect(contrast(text)).toBeGreaterThanOrEqual(4.5)
+    },
+  )
   beforeEach(() => {
-    const daily = { date: ['2026-05-01 08:00'], sport: [5], family: [3], small: [1], lastdate: '01.05.2026 08:00', session_id: 'test' }
+    const daily = { date: ['2026-05-06 08:00'], sport: [5], family: [3], small: [1], lastdate: '06.05.2026 08:00', session_id: 'test' }
     useQuery.mockImplementation(({ queryKey }) => ({
       isLoading: false, isError: false,
       data: queryKey[0] === 'available-dates' ? { dates: ['2026-05-01'] }
@@ -129,11 +151,11 @@ describe('chart theme changes', () => {
     expect(chart.grid.borderColor).toBe('#414754')
     fireEvent.click(screen.getByRole('button', { name: 'Przełącz na tryb jasny' }))
     expect(options().tooltip.theme).toBe('light')
-    expect(options().colors).toEqual(['#0D6EFD', '#FF771D', '#20C997', '#9333ea'])
+    expect(options().colors).toEqual(['#0D6EFD', '#c05200', '#008764', '#9333ea'])
   }
 
   it('preserves the selected date through both themes', () => {
-    mount(<TodayChart sessionId="test" />)
+    mount(<TodayChart />)
     const date = screen.getByLabelText('Wybierz datę')
     fireEvent.change(date, { target: { value: '2026-05-01' } })
     checkDarkChart()

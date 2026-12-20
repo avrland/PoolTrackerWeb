@@ -1,14 +1,22 @@
+import logging
 import os
 import uuid
 from contextlib import closing
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pandas as pd
 import psycopg2
 from psycopg2.extensions import connection as PsycopgConnection
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 from sqlalchemy.engine import URL
+
+logger = logging.getLogger(__name__)
+WARSAW = ZoneInfo("Europe/Warsaw")
+HISTORY_DAYS = 14
+POOLS = ("sport", "family", "small", "ice")
+WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 
 
 def get_db_config() -> dict[str, Any]:
@@ -68,11 +76,11 @@ def insert_stats(
                 with connection.cursor() as cursor:
                     cursor.execute(insert_query, values)
     except (psycopg2.Error, RuntimeError) as error:
-        print(f"Error inserting data into the database: {error}")
+        logger.error("Measurement insert failed (%s)", type(error).__name__)
 
 
-def get_pools_data() -> pd.DataFrame | None:
-    """Load recent pool readings from PostgreSQL into a DataFrame."""
+def get_pools_data(as_of: date | None = None) -> pd.DataFrame | None:
+    """Load 14 complete Warsaw days before as_of (default today), or None on failure."""
     engine = None
 
     try:
@@ -87,26 +95,25 @@ def get_pools_data() -> pd.DataFrame | None:
         )
         engine = create_engine(connection_url)
 
-        query = """
+        # At 00:05 in Warsaw the database's CURRENT_DATE can still be yesterday.
+        # Use calendar dates with the existing local TIMESTAMP column across DST.
+        today = as_of or datetime.now(WARSAW).date()
+        query = text("""
             SELECT *
             FROM "poolStats"
-            WHERE "date" >= CURRENT_DATE - INTERVAL '14 days'
+            WHERE "date" >= :start AND "date" < :end
             ORDER BY "date" ASC
-        """
+        """)
 
         with engine.connect() as connection:
-            df = pd.read_sql(query, connection)
-
-        if df.empty:
-            print("No entries found in the table.")
+            df = pd.read_sql(query, connection, params={
+                "start": today - timedelta(days=HISTORY_DAYS), "end": today,
+            })
 
         return df
 
-    except (psycopg2.Error, RuntimeError) as error:
-        print(f"Error accessing database: {error}")
-        return None
     except Exception as error:
-        print(f"Unexpected error accessing database: {error}")
+        logger.error("History read failed (%s), preserving previous averages", type(error).__name__)
         return None
     finally:
         if engine is not None:
@@ -114,64 +121,36 @@ def get_pools_data() -> pd.DataFrame | None:
 
 
 def generate_stats(df: pd.DataFrame) -> pd.DataFrame:
-    """Calculate average occupancy per weekday and time slot."""
-    df = df.drop(columns=["guid"])
+    """Average each facility's active dates equally for every weekday and quarter."""
+    readings = df.loc[:, list(POOLS)].set_index(pd.to_datetime(df["date"]))
+    readings = readings.between_time("06:00", "22:00", inclusive="left")
+    readings = readings.where(readings >= 0)
 
-    df["date"] = pd.to_datetime(df["date"])
-    df = df.sort_values("date")
-    # Scheduler runs can differ by seconds/microseconds between days.
-    # Keep raw timestamps intact, but aggregate in stable quarter-hour slots.
-    df["time"] = df["date"].dt.floor("15min").dt.time
-    df["hour"] = df["date"].dt.hour
-    df = df[(df["hour"] >= 6) & (df["hour"] < 22)]
-    df["weekday"] = df["date"].dt.day_name()
-    df["day"] = df["date"].dt.date
-
-    weekday_order = [
-        "Monday",
-        "Tuesday",
-        "Wednesday",
-        "Thursday",
-        "Friday",
-        "Saturday",
-        "Sunday",
-    ]
-    df["weekday"] = pd.Categorical(
-        df["weekday"],
-        categories=weekday_order,
-        ordered=True,
-    )
-
-    zero_days = df.groupby("day").filter(lambda x: (x["family"] == 0).all())[
-        "day"
-    ].unique()
-    df = df[~df["day"].isin(zero_days)]
-
-    num_rows = len(df)
-    date_range = df["date"].max() - df["date"].min()
-    num_days = df["day"].nunique()
-    print(f"Readings amount: {num_rows}")
-    print(
-        "Date of observation range: "
-        f"{date_range}, started: {df['date'].min()}, ended: {df['date'].max()}"
-    )
-    print(f"Pools working days: {num_days} days")
-
-    avg_df = df.groupby(["weekday", "time"], observed=False).agg(
-        sport=("sport", "mean"),
-        family=("family", "mean"),
-        small=("small", "mean"),
-        ice=("ice", "mean"),
-    ).reset_index().round()
-
-    return avg_df.dropna()
+    # A facility with only zeros that day may have been closed. Its missing
+    # activity must neither suppress other facilities nor dilute another week.
+    active = readings.groupby(readings.index.normalize()).transform("max").gt(0)
+    daily = readings.where(active).groupby(readings.index.floor("15min")).mean()
+    weekly = daily.groupby([daily.index.day_of_week, daily.index.time]).mean()
+    weekly.index.names = ["weekday", "time"]
+    result = weekly.dropna(how="all").round().reset_index()
+    result["weekday"] = result["weekday"].map(dict(enumerate(WEEKDAYS)))
+    return result
 
 
-def replace_history_from_df(df: pd.DataFrame) -> pd.DataFrame | None:
-    """Atomically replace derived history, preserving the old snapshot on failure."""
+def _history_count(value: float) -> int | None:
+    """Convert a missing pandas mean to PostgreSQL NULL, preserving measured zero."""
+    return None if pd.isna(value) else int(value)
+
+
+def replace_history_from_df(
+    df: pd.DataFrame, *, refreshed_at: datetime | None = None,
+) -> pd.DataFrame | None:
+    """Replace the snapshot atomically, recording one Warsaw wall time for all rows."""
+    started = refreshed_at or datetime.now(WARSAW)
+    stamp = started.astimezone(WARSAW).replace(tzinfo=None)
     insert_query = """
-        INSERT INTO poolstats_history (guid, weekday, time, sport, family, small, ice)
-        VALUES (%s, %s, %s, %s, %s, %s, %s)
+        INSERT INTO poolstats_history (guid, weekday, time, sport, family, small, ice, update_datetime)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
     """
 
     try:
@@ -182,36 +161,34 @@ def replace_history_from_df(df: pd.DataFrame) -> pd.DataFrame | None:
                     # the previous committed snapshot until this one commits.
                     cursor.execute("LOCK TABLE poolstats_history IN SHARE ROW EXCLUSIVE MODE")
                     cursor.execute("DELETE FROM poolstats_history")
-                    for _, row in df.iterrows():
+                    for row in df.itertuples(index=False):
                         cursor.execute(
                             insert_query,
                             (
                                 str(uuid.uuid4()),
-                                str(row["weekday"]),
-                                row["time"],
-                                int(row["sport"]),
-                                int(row["family"]),
-                                int(row["small"]),
-                                int(row["ice"]),
+                                row.weekday,
+                                row.time,
+                                *(_history_count(getattr(row, pool)) for pool in POOLS),
+                                stamp,
                             ),
                         )
 
         return df
 
     except (psycopg2.Error, RuntimeError) as error:
-        print(f"Error accessing database: {error}")
+        logger.error("History replacement failed (%s), preserving previous averages", type(error).__name__)
         return None
 
 
-def update_history() -> None:
-    """Refresh the generated history table from recent scraper readings."""
-    df = get_pools_data()
+def update_history() -> bool:
+    """Return True after a committed refresh, including a valid empty snapshot."""
+    started = datetime.now(WARSAW)
+    df = get_pools_data(started.date())
     if df is None:
-        print("Could not load pool stats; preserving existing history.")
-        return
+        return False
 
     df_stats = generate_stats(df) if not df.empty else pd.DataFrame()
-    replace_history_from_df(df_stats)
+    return replace_history_from_df(df_stats, refreshed_at=started) is not None
 
 
 if __name__ == "__main__":

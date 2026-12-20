@@ -1,7 +1,7 @@
 import Icon from './Icon.jsx'
 import { useState, useEffect } from 'react'
 
-const TARGET = new Date('2028-12-15T00:00:00')
+const TARGET = new Date('2028-12-15T00:00:00+01:00') // Midnight in Warsaw (CET).
 
 export default function CountdownCard() {
   const [countdown, setCountdown] = useState(null)

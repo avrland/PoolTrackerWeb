@@ -1,0 +1,51 @@
+{% extends "analytics/base.html" %}
+{% block content %}
+<div class="tools">
+<h1>Ruch w serwisie</h1>
+<form class="tools">
+<select name="days" aria-label="Zakres dat">
+<option value="1" {% if period == '1' %}selected{% endif %}>Dzisiaj</option>
+<option value="7" {% if period == '7' %}selected{% endif %}>7 dni</option>
+<option value="30" {% if period == '30' %}selected{% endif %}>30 dni</option>
+<option value="90" {% if period == '90' %}selected{% endif %}>90 dni</option>
+<option value="all" {% if period == 'all' %}selected{% endif %}>Od początku</option>
+</select>
+<button>Pokaż</button>
+<a class="download" href="?days={{ period }}&amp;format=csv">Pobierz CSV</a>
+</form>
+</div>
+<p>Czas lokalny w Polsce. Sesja oznacza wizytę w jednej karcie przeglądarki. Jedna osoba może mieć kilka sesji.</p>
+{% if not site.total %}<section>Brak zarejestrowanych odwiedzin w tym okresie.</section>{% endif %}
+<div class="metrics">
+<div class="box">Odsłony serwisu<strong>{{ site.total }}</strong></div>
+<div class="box">Sesje w serwisie<strong>{{ site.visits }}</strong></div>
+<div class="box hero">Wejścia na Wrapped<strong>{{ stats.total }}</strong></div>
+<div class="box hero">Sesje z Wrapped<strong>{{ stats.visits }}</strong></div>
+</div>
+<h1>Wrapped 2026</h1>
+<div class="metrics">
+<div class="box">Otwarcia relacji<strong>{{ stats.starts }}</strong></div>
+<div class="box">Wszystkie plansze<strong>{{ stats.complete }}</strong></div>
+<div class="box">Ukończenia<strong>{% if stats.starts %}{% widthratio stats.complete stats.starts 100 %}%{% else %}—{% endif %}</strong></div>
+<div class="box">Średni czas relacji<strong>{{ stats.duration|default_if_none:0|floatformat:0 }} s</strong></div>
+</div>
+<div class="grid">
+<section><h2>Skąd przyszli odbiorcy?</h2>
+{% for label,n in sources %}<div class="line">{{ label }} <b>{{ n }}</b></div>{% endfor %}
+</section>
+<section><h2>Obejrzane plansze</h2>
+{% for label,n in slides %}<div class="tools">{{ label }} <b>{{ n }}</b></div><progress aria-label="{{ label }}" max="{{ stats.starts|default:1 }}" value="{{ n }}"></progress>{% endfor %}
+</section>
+<section><h2>Urządzenia</h2>
+{% for label,n in devices %}<div class="line">{{ label }} <b>{{ n }}</b></div>{% endfor %}
+</section>
+</div>
+<p>Otwarcia i plansze liczymy raz na odsłonę. Ukończenie oznacza obejrzenie wszystkich sześciu plansz w relacji. Czas obejmuje tylko widoczną relację, do godziny.</p>
+<section><h2>Odsłony według strony</h2>
+{% for label,n in pages %}<div class="line">{{ label }} <b>{{ n }}</b></div>{% endfor %}
+</section>
+<section><h2>Ruch dzienny</h2>
+<div class="scroll"><table><thead><tr><th>Data</th><th>Odsłony</th><th>Sesje</th><th>Wrapped</th><th>Otwarcia relacji</th><th>Ukończenia</th></tr></thead>
+<tbody>{% for row in daily %}<tr><td>{{ row.day|date:"d.m.Y" }}</td><td>{{ row.total }}<progress aria-label="Odsłony" max="{{ max_day }}" value="{{ row.total }}"></progress></td><td>{{ row.visits }}</td><td>{{ row.wrapped }}</td><td>{{ row.starts }}</td><td>{{ row.complete }}</td></tr>{% endfor %}</tbody></table></div>
+</section>
+{% endblock %}

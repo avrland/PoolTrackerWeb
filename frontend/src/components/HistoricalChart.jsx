@@ -1,147 +1,107 @@
 import { useTheme } from '../contexts/ThemeContext.jsx'
-import { chartTheme } from './chartTheme.js'
+import { usePlanning } from '../contexts/Planning.jsx'
+import { dashboardOptions } from './chartTheme.js'
+import { dashboardSeries } from '../chartData.js'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import Chart from 'react-apexcharts'
+import LineChart from './LineChart.jsx'
+import MeasurementTable from './MeasurementTable.jsx'
+import ChartUnits from './ChartUnits.jsx'
 import { fetchHistoricalData } from '../services/api.js'
 import { ChartSkeleton } from './Skeleton.jsx'
 
-const DAY_NAMES = ['Pon', 'Wt', 'Śr', 'Czw', 'Pt', 'Sob', 'Nd']
 const DAY_NAMES_FULL = [
   'Poniedziałek', 'Wtorek', 'Środa', 'Czwartek', 'Piątek', 'Sobota', 'Niedziela',
 ]
 
-function getTodayIndex() {
-  const jsDay = new Date().getDay()
-  return jsDay === 0 ? 6 : jsDay - 1
-}
-
-const CHART_OPTIONS = (categories, theme, palette) => ({
-  chart: {
-    type: 'line',
-    toolbar: { show: false },
-    zoom: { enabled: false },
-    animations: { enabled: true, speed: 300 },
-    background: 'transparent',
-    foreColor: palette.text,
-    fontFamily: 'Inter, system-ui, -apple-system, "Segoe UI", sans-serif',
-  },
-  stroke: { curve: 'smooth', width: 3 },
-  xaxis: {
-    categories,
-    tickAmount: 6,
-    axisBorder: { show: false },
-    axisTicks: { show: false },
-    labels: { rotate: 0, style: { fontSize: '11px', colors: palette.muted } },
-  },
-  yaxis: {
-    min: 0,
-    labels: { style: { fontSize: '11px', colors: palette.muted } },
-  },
-  legend: {
-    labels: { colors: palette.text },
-    position: 'bottom', 
-    horizontalAlign: 'center',
-    fontSize: '11px',
-    fontFamily: 'Inter, system-ui, -apple-system, "Segoe UI", sans-serif',
-    fontWeight: 700,
-    textTransform: 'uppercase',
-    markers: { radius: 12 },
-    itemMargin: { horizontal: 10, vertical: 5 }
-  },
-  colors: palette.series,
-  tooltip: {
-    x: { formatter: (val, opts) => categories[opts.dataPointIndex] ?? val },
-    y: { formatter: (val) => `${val} os.` },
-    theme,
-  },
-  grid: { 
-    borderColor: palette.grid,
-    strokeDashArray: 4,
-  },
-})
+const REFRESH_MS = 5 * 60 * 1000
+const formatDay = day => day.split('-').reverse().join('.')
 
 export default function HistoricalChart() {
   const { theme } = useTheme()
-  const palette = chartTheme(theme)
-  const [selectedDay, setSelectedDay] = useState(getTodayIndex)
+  const { now } = usePlanning()
+  const [choice, setSelectedDay] = useState(null)
+  const [percent, setPercent] = useState(false)
+  const selectedDay = choice ?? (now.weekday + 6) % 7
 
-  const { data, isLoading, isError, error } = useQuery({
-    queryKey: ['historical', selectedDay],
+  // Shift the Warsaw calendar date without depending on the browser time zone.
+  const yesterday = new Date(Date.parse(now.day) - 86400000).toISOString().slice(0, 10)
+  const needsRefresh = result => result?.period?.end !== yesterday
+
+  const { data, isLoading, isError, refetch, isFetching } = useQuery({
+    // The collector refreshes the weekday averages at 00:05 Warsaw time.
+    queryKey: ['historical', selectedDay, now.day],
     queryFn: () => fetchHistoricalData(selectedDay),
-    staleTime: 24 * 60 * 60 * 1000,
+    staleTime: query => needsRefresh(query.state.data) ? REFRESH_MS : Infinity,
+    refetchInterval: query => needsRefresh(query.state.data) ? REFRESH_MS : false,
   })
 
-  const isEmpty =
-    !data ||
-    !Array.isArray(data.date_stat) ||
-    data.date_stat.length === 0 ||
-    data.date_stat === 0
-
-  const validIndices = isEmpty
-    ? []
-    : data.date_stat
-        .map((t, i) => (t >= '06:00' ? i : -1))
-        .filter((i) => i !== -1)
-
-  const filteredCategories = validIndices.map((i) => data.date_stat[i])
-  const filteredSport      = validIndices.map((i) => data.sport_stat[i])
-  const filteredFamily     = validIndices.map((i) => data.family_stat[i])
-  const filteredSmall      = validIndices.map((i) => data.small_stat[i])
-
-  const isFilteredEmpty = !isEmpty && filteredCategories.length === 0
-
-  const series = (isEmpty || isFilteredEmpty)
-    ? []
-    : [
-        { name: 'Pływalnia Sportowa', data: filteredSport },
-        { name: 'Pływalnia Rodzinna', data: filteredFamily },
-        { name: 'Pływalnia Kameralna', data: filteredSmall },
-        { name: 'Lodowisko', data: validIndices.map((i) => data.ice_stat?.[i] ?? null) },
-      ]
+  const { categories, series, hasData } = dashboardSeries(data, { historical: true, percent })
+  const title = percent ? 'Średnia zajętość w % pojemności' : 'Średnia liczba osób'
+  const period = data?.period
+  const range = period ? `${formatDay(period.start)} – ${formatDay(period.end)}` : 'Okres średnich nieznany'
+  const caption = `${title} · ${DAY_NAMES_FULL[selectedDay]} · ${range}`
 
   return (
     <div className="flex flex-col gap-5">
-      <nav className="flex flex-wrap gap-2" aria-label="Wybór dnia tygodnia">
-        {DAY_NAMES.map((name, idx) => (
+      <div className="flex flex-wrap gap-3 justify-between items-center border-b border-surface-variant/40 pb-4">
+        <h3 className="font-headline-sm text-lg font-semibold">
+          {title}
+          {data && <span className="block text-sm font-medium text-on-surface-variant">{range}</span>}
+        </h3>
+        <ChartUnits label="Jednostka wykresu średnich" percent={percent} onChange={setPercent} />
+      </div>
+      <nav className="grid grid-cols-2 min-[450px]:grid-cols-3 sm:grid-cols-4 lg:grid-cols-7 gap-2" aria-label="Wybór dnia tygodnia">
+        {DAY_NAMES_FULL.map((name, idx) => (
           <button
             key={idx}
             type="button"
-            className={`px-4 py-1.5 rounded-full text-sm font-medium transition-all ${
-              idx === selectedDay 
+            className={`min-h-10 px-2 py-1.5 rounded-full text-sm font-medium transition-colors ${
+              idx === selectedDay
               ? 'bg-primary text-on-primary shadow-md'
               : 'bg-surface-control text-on-surface-variant border border-outline-variant/30 hover:bg-surface-container-low'
             }`}
             onClick={() => setSelectedDay(idx)}
             aria-pressed={idx === selectedDay}
-            aria-label={DAY_NAMES_FULL[idx]}
           >
             {name}
           </button>
         ))}
       </nav>
 
+      {data && (isError || needsRefresh(data)) && (
+        <div className="flex flex-wrap items-center gap-2 text-sm text-on-surface-variant">
+          <span role="status">{period || isError ? 'Dane nieaktualne' : 'Nie można potwierdzić aktualności średnich'}</span>
+          <button type="button" disabled={isFetching} onClick={() => refetch()} className="font-semibold underline">
+            Odśwież średnie
+          </button>
+        </div>
+      )}
       <div className="w-full h-[280px] relative" aria-busy={isLoading && !data}>
-        {isError && !isEmpty && <span role="status" className="absolute top-0 right-0 z-10 text-xs text-on-surface-variant">Dane nieaktualne</span>}
         {isLoading && !data ? (
           <ChartSkeleton />
-        ) : isError && isEmpty ? (
+        ) : isError && !hasData ? (
           <div className="text-error text-center p-8 bg-error/5 rounded-2xl" role="alert">
-            Błąd ładowania wykresu: {error.message}
+            Nie udało się pobrać średnich.{' '}
+            <button type="button" onClick={() => refetch()} className="font-semibold underline">Spróbuj ponownie</button>
           </div>
-        ) : isEmpty || isFilteredEmpty ? (
+        ) : !hasData ? (
           <div className="text-on-surface-variant text-center p-8 border border-dashed border-outline-variant/50 rounded-2xl">
             Brak danych historycznych dla tego dnia.
           </div>
         ) : (
-          <Chart
+          <LineChart
+            key={String(percent)}
             type="line"
             height="100%"
-            options={CHART_OPTIONS(filteredCategories, theme, palette)}
+            options={dashboardOptions(categories, theme, caption, series, percent)}
             series={series}
           />
         )}
       </div>
+      {hasData && <MeasurementTable categories={categories} series={series}
+        percent={percent} caption={caption}
+        filename={`srednia-${DAY_NAMES_FULL[selectedDay].toLowerCase()}${percent ? '-procent' : ''}.csv`} />}
     </div>
   )
 }

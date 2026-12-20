@@ -1,23 +1,20 @@
-import { useQuery } from '@tanstack/react-query'
+import VisitPlanner from '../components/VisitPlanner.jsx'
 import { usePlanning } from '../contexts/Planning.jsx'
-import { availability, hours, quietHours, timeLabel, trend } from '../planning.js'
-import { fetchTypical, fetchDateData } from '../services/api.js'
-import { useLayoutEffect, useRef, useState } from 'react'
+import { availability, hours, isCount, timeLabel, trend } from '../planning.js'
+import { useTypical } from '../hooks/useVisitData.js'
+import { visitSearch } from '../hooks/useVisitSelection.js'
+import useDailySeries from '../hooks/useDailySeries.js'
+import { useLayoutEffect, useRef } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import Icon from '../components/Icon.jsx'
 import useCurrentData from '../hooks/useCurrentData.js'
 import LoadingSpinner from '../components/LoadingSpinner.jsx'
 import PoolOccupancyChart from '../components/PoolOccupancyChart.jsx'
-import { POOLS } from '../components/FacilityGrid.jsx'
-
-function occupancyColor(percent) {
-  if (percent >= 80) return 'text-occupancy-high'
-  if (percent >= 50) return 'text-amber-800 [[data-theme=dark]_&]:text-occupancy-medium'
-  return 'text-occupancy-low'
-}
+import { POOLS, occupancyColor } from '../facilities.js'
 
 function PoolNavigation({ selected, data }) {
-  const { state } = useLocation()
+  const { state, search } = useLocation()
+  const visit = visitSearch(search)
   return (
     <nav aria-label="Obiekty BOSiR" className="sticky top-16 z-20 -mx-4 px-3 py-3 bg-background border-b border-outline-variant/50 lg:mx-0 lg:top-24 lg:bg-transparent lg:p-0 lg:border-0">
       <h2 className="hidden lg:block text-lg font-bold mb-4">Obiekty BOSiR</h2>
@@ -28,7 +25,7 @@ function PoolNavigation({ selected, data }) {
           return (
             <Link
               key={pool.id}
-              to={`/pool/${pool.id}`}
+              to={`/pool/${pool.id}${visit}`}
               replace
               state={state}
               aria-current={current ? 'page' : undefined}
@@ -43,7 +40,7 @@ function PoolNavigation({ selected, data }) {
                 <span className="hidden lg:block">{pool.label}</span>
                 <span className="hidden lg:block text-xs font-normal text-on-surface-variant">{pool.address}</span>
               </span>
-              {percent != null && (
+              {isCount(percent) && isCount(data?.[pool.lastKey]) && (
                 <strong className={`lg:ml-auto ${current ? 'lg:text-primary' : occupancyColor(percent)}`}>{percent}%</strong>
               )}
             </Link>
@@ -58,7 +55,7 @@ function Occupancy({ pool, data, freshness, status }) {
   const percent = data[pool.pctKey]
   return (
     <section className="bg-surface-container-lowest rounded-xl border border-outline-variant p-stack-md shadow-sm">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
         <h2 className="text-lg font-semibold">{status === 'stale' ? 'Ostatnie obłożenie' : 'Aktualne obłożenie'}</h2>
         <span className="text-xs text-on-surface-variant">{freshness}</span>
       </div>
@@ -79,22 +76,13 @@ function Occupancy({ pool, data, freshness, status }) {
 export default function PoolDetails() {
   const { id } = useParams()
   const pool = POOLS.find(p => p.id === id)
-  const { data, isLoading, isError, hasCurrentData, refetch, status, freshness } = useCurrentData()
+  const current = useCurrentData()
+  const { data, isLoading, isError, hasCurrentData, refetch, status, freshness } = current
   const { now, calendars, loadingCalendar } = usePlanning()
-  const [selected, setSelected] = useState(null)
-  const date = selected || now.day
-  const past = date !== now.day
-  const typicalQuery = day => ({
-    queryKey: ['typical', day], queryFn: () => fetchTypical(day), staleTime: 3600000, enabled: !!pool,
-  })
-  const usual = useQuery(typicalQuery(now.day))
-  const historical = useQuery({ ...typicalQuery(date), enabled: !!pool && past })
-  const comparison = past ? historical : usual
-  const archive = useQuery({
-    queryKey: ['date', date], queryFn: () => fetchDateData(date, data.session_id),
-    enabled: past && !!data?.session_id, staleTime: Infinity,
-  })
-  const windows = pool ? quietHours(pool, now, calendars[id], usual.data?.[id]) : []
+  const daily = useDailySeries(now.day, current)
+  const { date } = daily
+  const comparison = useTypical(date, !!pool)
+  const state = availability(id, now, calendars[id])
   const ranges = hours(id, now.weekday).map(([a,b]) => `${timeLabel(a)}–${timeLabel(b)}`).join(', ')
   const title = useRef(null)
   useLayoutEffect(() => {
@@ -103,7 +91,7 @@ export default function PoolDetails() {
 
   return (
     <div className="grid items-start gap-5 lg:grid-cols-[286px_minmax(0,1fr)] lg:gap-6">
-      <PoolNavigation selected={id} data={hasCurrentData ? data : null} />
+      <PoolNavigation selected={id} data={hasCurrentData && status === 'live' ? data : null} />
       <div className="min-w-0">
         <h1 ref={title} tabIndex={-1} aria-live="polite" className="font-bold text-2xl md:text-3xl tracking-tight outline-none">
           {pool?.label ?? 'Obiekt nie został znaleziony'}
@@ -111,7 +99,7 @@ export default function PoolDetails() {
         {pool && <>
           <p className="mt-1 mb-5 text-on-surface-variant">{pool.address}, Białystok</p>
           <div className="grid items-start gap-5 lg:grid-cols-2">
-            {isLoading ? <LoadingSpinner /> : hasCurrentData && data[pool.lastKey] != null && data[pool.pctKey] != null ? (
+            {isLoading ? <LoadingSpinner /> : hasCurrentData && isCount(data[pool.lastKey]) && isCount(data[pool.pctKey]) ? (
               <Occupancy pool={pool} data={data} freshness={freshness} status={status} />
             ) : isError ? (
               <div role="alert" className="text-error">
@@ -120,30 +108,18 @@ export default function PoolDetails() {
             ) : <p className="glass-panel p-stack-md">Brak aktualnych pomiarów.</p>}
             <section className="glass-panel p-stack-md">
               <h2 className="text-lg font-semibold">Godziny otwarcia</h2>
-              <p className="text-primary font-bold mt-2">{loadingCalendar ? 'Sprawdzam grafik…' : availability(id, now, calendars[id]).label}</p>
+              <p className="text-primary font-bold mt-2">{loadingCalendar ? 'Sprawdzam grafik…' : state.label}</p>
+              {!loadingCalendar && id !== 'ice' && state.open && (
+                <p className="text-sm mt-1">Bez rezerwacji teraz · {state.free} z {calendars[id].tracks} torów</p>
+              )}
               <p className="text-sm mt-1">{ranges ? `Standardowo dziś · ${ranges}` : pool.hours}</p>
               <p className="text-xs mt-2 text-on-surface-variant">Sprawdź grafik przed wyjściem. Godziny mogą się zmienić.</p>
             </section>
-            <section className="glass-panel p-stack-md lg:col-span-2">
-              <h2 className="text-lg font-semibold">Kiedy przyjść dzisiaj?</h2>
-              <div className="mt-3 flex flex-wrap gap-3">
-                {windows.map(({ start, pct, days }) => <div key={start} className="bg-primary/10 px-4 py-3 rounded-xl flex-1">
-                  <strong className="text-primary whitespace-nowrap">{timeLabel(start)}–{timeLabel(start + 60)}</strong>
-                  <p className="text-sm">Zwykle {pct}% · min. {days} dni pomiarów</p>
-                </div>)}
-                {!windows.length && <p className="text-sm">{loadingCalendar || usual.isLoading ? 'Sprawdzam godziny…'
-                  : !calendars[id] ? 'Grafik BOSiR jest niedostępny.'
-                  : usual.isError ? 'Nie udało się pobrać danych historycznych.'
-                  : 'Na dziś nie znaleźliśmy pełnej godziny z dostępnym grafikiem i pomiarami z co najmniej dwóch dni.'}</p>}
-              </div>
-              <p className="text-xs mt-3 text-on-surface-variant">Najniższa średnia zajętość w pozostałych godzinach. Porównujemy te same dni tygodnia z poprzednich 8 tygodni.</p>
-            </section>
+            <VisitPlanner pool={pool} />
             <div className="min-w-0 lg:col-span-2">
-              <PoolOccupancyChart pool={pool} data={past ? archive.data : data}
-                isError={!past && status === 'stale'} loading={past ? archive.isLoading || isLoading : isLoading}
-                failed={past ? archive.isError || !data?.session_id : isError && !hasCurrentData}
-                date={date} today={now.day} selectDate={day => setSelected(day === now.day ? null : day)}
-                typical={comparison.data?.[id]} />
+              <PoolOccupancyChart pool={pool} data={daily.data} date={date} today={now.day}
+                isError={daily.stale} loading={daily.loading} failed={daily.failed}
+                selectDate={daily.selectDate} retry={daily.retry} typical={comparison.data?.[id]} />
             </div>
             <div className="grid gap-3 sm:grid-cols-3 lg:col-span-2">
               {[[pool.mapsUrl, 'Google Maps'], [pool.prices, 'Cennik'], [pool.schedule, id === 'ice' ? 'Grafik ślizgawek' : 'Rezerwacje torów']].map(([href, label]) =>

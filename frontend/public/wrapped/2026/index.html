@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="pl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Jak pływał Białystok? • Wrapped 2026">
+<meta property="og:description" content="Trzy pływalnie, ich rekordy i godziny szczytu. Zobacz relację od 1 stycznia do 20 grudnia.">
+<meta property="og:url" content="https://basen.bialystok.pl/wrapped/2026/">
+<meta property="og:image" content="https://basen.bialystok.pl/wrapped/2026/cover.png?v=20261220">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Białystok Wrapped 2026. Rekord trzech pływalni to 350 osób jednocześnie.">
+<title>PoolTracker • Wrapped 2026</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;padding:32px 5vw 60px;max-width:1450px;background:#f1f4f8;color:#091c40;font:16px Arial,sans-serif}header,nav,.top,.foot,.row{display:flex;align-items:center;justify-content:space-between}header{border-bottom:1px solid #ccd5e2;padding-bottom:22px}strong{font-size:21px;letter-spacing:-1px}small,.top,.foot{font:bold 12px monospace;letter-spacing:1px}nav{margin:34px 0;gap:15px;flex-wrap:wrap}h1{font-size:clamp(34px,5vw,66px);letter-spacing:-.065em;margin:0}p{line-height:1.45;margin:8px 0 0}button{cursor:pointer;border:none;background:#091c40;color:white;border-radius:40px;padding:15px 23px;font:bold 16px Arial}main{display:grid;grid-template-columns:repeat(3,1fr);gap:26px 20px}article{container-type:inline-size;position:relative;overflow:hidden;border-radius:24px;aspect-ratio:9/16;background:var(--bg);color:var(--ink);cursor:zoom-in}article:hover{box-shadow:0 10px 24px #08245826}section{position:absolute;inset:0;padding:7cqw;z-index:1}.top,.foot{font-size:3cqw;letter-spacing:.08em}.foot{position:absolute;bottom:6cqw;left:7cqw;right:7cqw}.art{position:absolute;width:100%;bottom:0;left:0}h2,b{display:block;letter-spacing:-.075em;line-height:.94;margin:0;font-weight:900}h2{font-size:12cqw;margin:10cqw 0 5cqw}b{font-size:27cqw}section p{font-size:4.6cqw;line-height:1.22;margin:3cqw 0}em{font-style:normal;color:var(--accent)}.row{font-size:4.6cqw;border-top:1px solid currentColor;padding:3cqw 0}.row strong{font-size:6cqw}.bar{height:4cqw;border-radius:6cqw;background:var(--accent);margin-bottom:5cqw}.chart{display:flex;align-items:end;gap:1cqw;height:49cqw}.chart i{flex:1;background:currentColor;border-radius:3cqw}.chart i:hover{opacity:.7}.times{display:flex;justify-content:space-between;font:3.3cqw monospace;margin:2cqw 0 6cqw}dialog{border:none;background:none;padding:0;overflow:visible;max-height:none}dialog::backdrop{background:#04122bf5}dialog article{width:min(92vw,47vh);cursor:pointer}aside{display:flex;justify-content:space-between;margin-top:10px}aside button{background:#263858;padding:11px 20px}footer{margin-top:24px;line-height:1.5}body:has(dialog[open]){overflow:hidden}
+@media(max-width:900px){main{grid-template-columns:repeat(2,1fr)}}@media(max-width:580px){main{grid-template-columns:1fr}body{padding-top:20px}nav{margin:20px 0}}
+#view{display:grid;overflow:hidden;border-radius:24px}#view article{grid-area:1/1}#view article:hover{box-shadow:none}header a{color:inherit;font-weight:bold;font-size:14px}#view article{cursor:pointer}button:focus-visible,article:focus-visible{outline:4px solid #e65819} @media(max-width:400px){strong{font-size:17px}}.brand{display:inline-flex;align-items:center;gap:.65em}
+.brand img{width:38px;height:auto;filter:drop-shadow(0 2px 2px #061c4626)}
+.top .brand img{width:10cqw}
+.top{margin-bottom:-6cqw}
+</style>
+<header><strong><span class="brand"><img src="../../assets/img/logo.png" alt="">PoolTracker</span></strong><a href="/">← Wróć do basenów</a></header>
+<nav><div><h1>Wrapped 2026</h1><p>Białystok · 3 pływalnie · 1 stycznia – 20 grudnia</p></div><button onclick="show(0)">▶ &nbsp; Obejrzyj relację</button></nav>
+<main></main><footer><details><summary>Jak liczymy wyniki?</summary><p>Źródło danych to pomiary PoolTrackera. Ostatni pomiar pochodzi z 20 grudnia 2026 o 09.30. Sumujemy wskazania trzech pływalni z tej samej chwili. Rekordy poszczególnych obiektów mogą pochodzić z różnych dni. Przy remisie podajemy pierwszą datę rekordu. Wykres pokazuje średnią sumę dla każdej godziny od 6 do 21, po pominięciu pomiarów, w których wszystkie trzy liczniki wskazywały zero. Nie mamy potwierdzenia godzin otwarcia. Liczby opisują osoby obecne jednocześnie, a nie sumę wejść.</p></details></footer>
+<dialog><div id="view"></div><aside><button aria-label="Poprzednia" onclick="show(index-1)">←</button><button onclick="modal.close()">Zamknij</button><button aria-label="Następna" onclick="show(index+1)">→</button></aside></dialog>
+<script src="/traffic-v1.js"></script>
+<script>
+const navy='#061c46',blue='#1049e9',lime='#dcff48',aqua='#55edee',pink='#ff997f',white='#fffef5'
+const svg=(h,s)=>'<svg class="art" viewBox="0 0 400 '+h+'">'+s+'</svg>'
+const pool=(color,cap)=>svg(415,`<g transform="rotate(32 200 215)">
+${[62,338].map(x=>`<path d="M${x} -150V600" stroke="${color}" stroke-width="14" stroke-dasharray="27 4"/><path d="M${x} -150V600" stroke="${cap}" stroke-width="14" stroke-dasharray="27 97"/>`).join('')}
+<path d="M200 135V600" stroke="${color}" opacity=".21" stroke-width="17"/>
+<g fill="none" stroke="${color}" stroke-linecap="round">
+<path d="M142 202Q113 269 142 336M258 202Q285 269 255 336M166 263L151 385M238 282L241 365" stroke-width="5"/>
+<path d="M178 221L148 135L175 37M222 221L266 274L232 315" stroke-width="23"/></g>
+<path d="M152 208Q200 181 248 208L222 314H178Z" fill="${color}"/>
+<circle cx="200" cy="177" r="39" fill="${navy}"/><circle cx="200" cy="170" r="33" fill="${cap}"/><path d="M180 144Q165 171 181 195" stroke="${navy}" fill="none" stroke-width="5"/>
+${[0,1,2,3,4,5,6].map(i=>`<circle cx="${116+i%3*13}" cy="${60+i*20}" r="${3+i%3*2}" fill="${color}"/>`).join('')}</g>`)
+const waves=(a,b)=>svg(145,Array.from({length:7},(_,i)=>`<path d="M-50 ${40+i*20}q60 -45 125 0t125 0t125 0t125 0" fill="none" stroke="${i===2?b:a}" stroke-width="12"/>`).join(''))
+const row=(a,b)=>`<div class="row"><span>${a}</span><strong>${b}</strong></div>`
+const slides=[
+[blue,white,lime,'BIAŁYSTOK',`<h2 style="font-size:18cqw">Wrapped<br><em>2026</em></h2><p>Jak pływał Białystok?</p>`,pool(aqua,lime)],
+[lime,navy,blue,'REKORD ŁĄCZNY',`<h2>Tyle osób<br>naraz!</h2><b style="font-size:42cqw">350</b><p>Czwartek, 12 listopada o 17.45</p><div style="margin-top:6cqw">${row('Rodzinna',186)+row('Sportowa',134)+row('Kameralna',30)}</div>`,waves(blue,navy)],
+[navy,white,aqua,'TRZY PŁYWALNIE',`<h2>Każda ma<br>swój <em>rekord.</em></h2><p>Najwięcej osób jednocześnie<br>na każdej pływalni</p><div style="margin-top:6cqw">${[['Rodzinna',186,'8 XI',aqua],['Sportowa',167,'16 III',lime],['Kameralna',50,'9 XII',pink]].map(([n,v,d,c])=>row(n+' · '+d,v)+`<div class="bar" style="background:${c};width:${v/186*100}%"></div>`).join('')}</div>`,waves(blue,aqua)],
+[aqua,navy,blue,'RYTM DNIA',`<h2>Najwięcej<br>nas jest o…</h2><b><em>18:00</em></b><p>Średnio 231 osób na trzech<br>pływalniach między 18 a 19.</p><div class="chart">${[51, 98, 122, 136, 153, 165, 159, 162, 175, 188, 214, 230, 231, 228, 213, 92].map((v,i)=>`<i title="${i+6}:00 · ${v} osób" style="height:${v/2.31}%;color:${i===12?blue:navy}"></i>`).join('')}</div><div class="times">06<span>09</span><span>12</span><span>15</span><span>18</span>21</div>`,''],
+[pink,navy,blue,'ZA KULISAMI',`<h2>Co kwadrans<br>przez <em>354 dni.</em></h2><b style="font-size:23cqw">33 887</b><p>pomiarów na trzech pływalniach.</p>`,pool(blue,lime).replace('class=', 'style="bottom:-14cqw" class=')],
+[blue,white,lime,'PODSUMOWANIE',`<h2 style="font-size:15cqw">Białystok<br><em>Wrapped</em></h2><p>Trzy pływalnie w liczbach</p><div style="margin-top:9cqw">${row('Rekord łączny','350 osób')+row('Dzień rekordu','12 listopada')+row('Godzina szczytu','18:00')+row('Liczba pomiarów','33 887')}</div>`,waves(aqua,lime)]]
+const main=document.querySelector('main'),modal=document.querySelector('dialog')
+let index=0
+main.innerHTML=slides.map(([bg,ink,accent,title,body,art],i)=>`<article tabindex="0" role="button" aria-label="Otwórz planszę ${i+1}" onclick="show(${i})" onkeydown="if(event.key==='Enter')show(${i})" style="--bg:${bg};--ink:${ink};--accent:${accent}">${art}<section><div class="top"><span class="brand"><img src="../../assets/img/logo.png" alt="">PoolTracker</span> <span>${title}</span></div>${body}<div class="foot"><span style="padding:1cqw;background:${bg}">01.01 – 20.12.2026</span><span style="padding:1cqw;background:${bg}">0${i+1} / 06</span></div></section></article>`).join('')
+const view=document.querySelector('#view')
+const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+function reveal(card){
+  if(reduced.matches)return
+  const easing='cubic-bezier(.2,.8,.24,1)'
+  function enter(selector,transform,delay,step=0,duration=630){
+    card.querySelectorAll(selector).forEach((el,i)=>{
+      el.animate([{opacity:0,transform},{opacity:1,transform:'none'}],
+        {duration,delay:delay+i*step,easing,fill:'backwards'})
+    })
+  }
+  enter('h2','translateY(25px)',80)
+  enter('b,section p','translateY(16px)',220,110)
+  enter('.art','translateY(20%)',180,0,950)
+  enter('.row','translateX(-20px)',380,140)
+  card.querySelectorAll('.bar').forEach(el=>el.style.transformOrigin='left')
+  card.querySelectorAll('.chart i').forEach(el=>el.style.transformOrigin='bottom')
+  enter('.bar','scaleX(0)',480,140,900)
+  enter('.chart i','scaleY(0)',420,48,800)
+  const number=card.querySelector('b:not(:has(em))')
+  if(!number)return
+  const label=number.textContent, total=Number(label.replaceAll(' ',''))
+  number.setAttribute('aria-label',label)
+  number.style.fontVariantNumeric='tabular-nums'
+  const start=performance.now()+220
+  function count(now){
+    const t=Math.max(0,Math.min(1,(now-start)/1050))
+    if(t===1||reduced.matches||!number.isConnected){number.textContent=label;return}
+    number.textContent=Math.floor(total*(1-(1-t)**3)).toLocaleString('pl-PL')
+    requestAnimationFrame(count)
+  }
+  requestAnimationFrame(count)
+}
+const observer=new IntersectionObserver(entries=>{
+  for(const entry of entries)if(entry.isIntersecting){
+    reveal(entry.target)
+    observer.unobserve(entry.target)
+  }
+},{threshold:.15})
+for(const el of main.children)observer.observe(el)
+function show(i){
+  const direction=i<index?-1:1
+  index=(i+slides.length)%slides.length
+  const old=modal.open?view.lastElementChild:null
+  const card=main.children[index].cloneNode(true)
+  // Gallery counters may still be animating when the viewer opens.
+  const counter=card.querySelector('b[aria-label]')
+  if(counter)counter.textContent=counter.getAttribute('aria-label')
+  card.removeAttribute('onkeydown')
+  card.removeAttribute('role')
+  card.removeAttribute('tabindex')
+  card.removeAttribute('aria-label')
+  card.onclick=e=>show(index+(e.clientX<innerWidth/2?-1:1))
+  view.replaceChildren(card)
+  if(!modal.open)modal.showModal()
+  if(old&&!reduced.matches){
+    old.inert=true
+    view.prepend(old)
+    const timing={duration:460,easing:'cubic-bezier(.22,.75,.22,1)',fill:'both'}
+    old.animate([{transform:'none'},{transform:'translateX('+(-direction*100)+'%)'}],timing).onfinish=()=>old.remove()
+    card.animate([{transform:'translateX('+(direction*100)+'%)'},{transform:'none'}],timing)
+  }
+  reveal(card)
+  window.poolTraffic?.slide(index)
+}
+let touchX
+view.addEventListener('touchstart', e => { touchX = e.touches[0].clientX })
+view.addEventListener('touchend', e => {
+  const dx = e.changedTouches[0].clientX - touchX
+  if (Math.abs(dx) > 50) {
+    e.preventDefault()
+    show(index + (dx < 0 ? 1 : -1))
+  }
+}, { passive: false })
+document.onkeydown=e=>{if(modal.open&&['ArrowLeft','ArrowRight'].includes(e.key))show(index+(e.key==='ArrowRight'?1:-1))}
+</script></html>

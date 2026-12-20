@@ -1,5 +1,5 @@
 import { ThemeProvider } from '../contexts/ThemeContext.jsx'
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
@@ -14,7 +14,7 @@ vi.mock('../services/api.js', () => ({
   fetchHistoricalData: vi.fn(),
   fetchWeather: vi.fn(),
 }))
-vi.mock('react-apexcharts', () => ({ default: ({ series }) => <div data-testid="apex-chart">{JSON.stringify(series)}</div> }))
+vi.mock('../components/LineChart.jsx', () => ({ default: ({ series }) => <div data-testid="apex-chart">{JSON.stringify(series)}</div> }))
 
 vi.mock('../contexts/Planning.jsx', () => ({
   usePlanning: () => ({ now: { day: '2026-09-25', weekday: 5, minutes: 602 }, calendars: {} }),
@@ -80,8 +80,10 @@ describe('current data loading states', () => {
     mount(<CurrentView />)
     const rink = await screen.findByRole('link', { name: 'Lodowisko' })
     expect(rink).toHaveAttribute('href', '/pool/ice')
-    await waitFor(() => expect(rink).toHaveTextContent('210'))
-    expect(rink).toHaveTextContent('70%')
+    await waitFor(() => expect(rink).toHaveAccessibleDescription(/210/))
+    expect(rink).toHaveAccessibleDescription(/70%/)
+    expect(rink).toHaveAccessibleDescription(/11 Listopada 28/)
+    expect(rink).toHaveTextContent(/^Lodowisko$/)
     expect(screen.getByText('Łącznie w obiektach 227 osób')).toBeInTheDocument()
   })
 
@@ -108,14 +110,14 @@ describe('current data loading states', () => {
   it('offers a retry when the initial request fails', async () => {
     fetchCurrentData.mockRejectedValue(new Error('Offline'))
     mount(<CurrentView />)
-    expect(await screen.findByRole('alert')).toHaveTextContent('Offline')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Nie udało się pobrać pomiarów.')
     expect(screen.getAllByText('Dane niedostępne')).toHaveLength(2)
     expect(screen.getByRole('button', { name: 'Spróbuj ponownie' })).toBeInTheDocument()
     expect(screen.queryByText(/Łącznie w obiektach/)).not.toBeInTheDocument()
   })
 
   it('keeps cached values while refreshing and marks them stale after failure, then recovers', async () => {
-    client.setQueryData(['current'], CURRENT)
+    client.setQueryData(['current', '2026-09-25'], CURRENT)
     const request = deferred()
     fetchCurrentData.mockReturnValueOnce(request.promise)
     mount(<CurrentView />)
@@ -167,6 +169,42 @@ describe('weather and history', () => {
     expect(await screen.findByText('Brak danych historycznych dla tego dnia.')).toBeInTheDocument()
     expect(chartArea).toHaveClass('h-[280px]')
     expect(screen.queryByTestId('apex-chart')).not.toBeInTheDocument()
+  })
+
+  it('labels delayed averages and stops polling once the snapshot catches up', async () => {
+    const stats = { date_stat: ['08:00'], sport_stat: [1], family_stat: [2], small_stat: [3] }
+    fetchHistoricalData.mockResolvedValueOnce({
+      ...stats, period: { start: '2026-09-10', end: '2026-09-23' },
+    }).mockResolvedValue({
+      ...stats, period: { start: '2026-09-11', end: '2026-09-24' },
+    })
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    try {
+      mount(<HistoricalChart />)
+      expect(await screen.findByText('10.09.2026 – 23.09.2026')).toBeInTheDocument()
+      expect(screen.getByText('Dane nieaktualne')).toBeInTheDocument()
+      fireEvent.click(screen.getByText('Pokaż tabelę'))
+      expect(screen.getByRole('table')).toHaveAccessibleName(/10.09.2026 – 23.09.2026/)
+      await act(async () => vi.advanceTimersByTimeAsync(300000))
+      await waitFor(() => expect(screen.getByRole('table')).toHaveAccessibleName(/11.09.2026 – 24.09.2026/))
+      expect(screen.queryByText('Dane nieaktualne')).not.toBeInTheDocument()
+      await act(async () => vi.advanceTimersByTimeAsync(300000))
+      expect(fetchHistoricalData).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('allows manual recovery when the snapshot has no reliable period', async () => {
+    const stats = { date_stat: ['08:00'], sport_stat: [1], family_stat: [2], small_stat: [3] }
+    fetchHistoricalData.mockResolvedValueOnce({ ...stats, period: null }).mockResolvedValue({
+      ...stats, period: { start: '2026-09-11', end: '2026-09-24' },
+    })
+    mount(<HistoricalChart />)
+    expect(await screen.findByText('Okres średnich nieznany')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież średnie' }))
+    expect(await screen.findByText('11.09.2026 – 24.09.2026')).toBeInTheDocument()
+    expect(screen.queryByText('Odśwież średnie')).not.toBeInTheDocument()
   })
 
   it('aligns rink averages with the visible hours', async () => {

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="pl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Statystyki · PoolTracker</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f1f5fb;color:#102952;font:16px/1.5 system-ui,sans-serif}
+header{background:#071e45;color:white}
+main,nav{max-width:1120px;padding:20px;margin:auto}
+nav,.line,.tools{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+nav a{display:flex;gap:12px;align-items:center;color:white;text-decoration:none;font-size:20px;font-weight:750}
+button,.download,input,select{padding:10px 15px;border-radius:12px;border:1px solid #bfcee0;font:inherit;background:white;color:#112745}
+button,.download{font-weight:650;cursor:pointer;background:#154ce0;color:white;border:0;text-decoration:none}
+nav button{background:#203c65}
+h1,h2,p{margin:0 0 12px}h1{font-size:clamp(25px,4vw,36px);letter-spacing:-.04em}h2{font-size:19px}
+section,.box{background:white;border:1px solid #dfe7f3;border-radius:18px;padding:20px;margin:10px 0;min-width:0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:14px}
+.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+.metrics strong{display:block;font-size:30px;letter-spacing:-.04em}
+.hero{background:#1049dc;color:white;border:none}.hero strong{color:#dcff48}
+.line{padding:8px 0;border-bottom:1px solid #edf2fa}
+progress{accent-color:#154ce0;width:100%;height:12px}
+small,p{color:#485e79}
+.scroll{overflow:auto}table{width:100%;text-align:right;border-collapse:collapse;white-space:nowrap}td,th{padding:10px;border-bottom:1px solid #e3eaf1}td:first-child,th:first-child{text-align:left}
+td progress{width:85px;margin-left:10px}
+.login{max-width:400px;margin:9vh auto;padding:30px}.login input,.login button{display:block;width:100%;margin:6px 0 18px}
+</style>
+<header><nav><a href="/"><img src="/assets/img/logo.png" width="38" alt="">PoolTracker</a>
+{% if user.is_superuser %}<form action="/admin/logout/" method="post">{% csrf_token %}<button>Wyloguj</button></form>{% endif %}</nav></header>
+<main>{% block content %}{% endblock %}</main>
+</html>

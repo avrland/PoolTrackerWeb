@@ -41,13 +41,32 @@ docker compose logs -f scrapper
 ```
 
 The scheduler fetches data every 15 minutes and updates generated history data
-once per day.
+at 00:05 Europe/Warsaw. Requests have a 3 s connection timeout and a 10 s
+read timeout. A transport error, an invalid response, a duplicate entry or
+a missing facility skips that reading. The next scheduled job still runs.
+The source must provide all four current counts. The collector does not
+substitute a capacity or a zero for missing data.
 
-History averages use 15-minute slots (for example, 08:00:01 and 08:14:59
-belong to 08:00). Raw reading timestamps are preserved. Each refresh replaces
-the entire derived history in one transaction, adding new slots and removing
-expired ones. A successful read with no usable readings clears history;
-database failures preserve the previous snapshot.
+## Weekday averages
+
+History covers the previous 14 complete Warsaw calendar days, regardless of the
+database time zone. It uses 15-minute slots from 06:00 inclusive to 22:00
+exclusive. For example, 08:00:01 and 08:14:59 both fall in the 08:00 slot.
+
+1. Discard missing and negative readings separately for each facility.
+2. Include a date for that facility if at least one count in the interval is
+   positive. This approximates activity when opening records are unavailable.
+   Keep measured zeros on included dates. A day with only zeros in one pool
+   has no effect on the other pools or the ice rink.
+3. Average readings in each quarter on each date, then average those daily
+   values by weekday and quarter with equal date weights. Round only the final
+   result to whole people, with exact halves rounded to even.
+4. Store unavailable means as SQL `NULL`. Omit slots with no means at all.
+
+Each refresh replaces the entire derived history in one transaction, adding
+new slots and removing expired ones. A successful read with no usable readings
+clears history. Database failures preserve the previous snapshot. The raw
+measurements and timestamps are untouched.
 
 ## Tests
 
@@ -59,7 +78,8 @@ python -m unittest discover -s scrapper/tests -v
 
 PostgreSQL transaction tests are enabled when `SCRAPPER_TEST_DATABASE_URL`
 contains a test database connection URL. They use session-local temporary
-tables and check replacement, clearing, and rollback after a failed insert.
+tables and check replacement, clearing, SQL `NULL` versus measured zero, and
+rollback after a failed insert.
 Without that variable, transaction tests are skipped.
 
 ## Data fetched from API
@@ -70,7 +90,7 @@ The source API returns entries like:
 [
   {
     "title": "Pływalnia Sportowa",
-    "content": "Aktualnie na pływalni: 96 osób<br />Maksymalnie: 105 osób"
+    "content": "Aktualnie na pływalni: 96 osób<br />Maksymalnie: 120 osób"
   },
   {
     "title": "Pływalnia Rodzinna",

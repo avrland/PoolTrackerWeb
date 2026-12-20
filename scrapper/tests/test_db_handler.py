@@ -1,11 +1,13 @@
 import os
 import unittest
 from contextlib import nullcontext
-from datetime import datetime, time
-from unittest.mock import patch
+from datetime import datetime, time, timezone
+from unittest.mock import Mock, patch
+from zoneinfo import ZoneInfo
 
 import pandas as pd
 import psycopg2
+from sqlalchemy import create_engine
 
 from scrapper import db_handler
 
@@ -22,6 +24,31 @@ def readings(*rows):
         }
         for index, (date, sport, family, small, ice) in enumerate(rows)
     ])
+
+
+class ReadingStorageTests(unittest.TestCase):
+    @patch.dict(os.environ, {}, clear=True)
+    @patch.object(psycopg2, "connect")
+    def test_missing_database_configuration_fails_before_connecting(self, connect: Mock) -> None:
+        with self.assertRaisesRegex(RuntimeError, "DB_NAME"):
+            db_handler.get_db_connection()
+        os.environ.update(DB_NAME="example", DB_USER="test", DB_PASSWORD="local", DB_PORT="broken")
+        with self.assertRaisesRegex(RuntimeError, "DB_PORT"):
+            db_handler.get_db_connection()
+        connect.assert_not_called()
+
+    @patch.dict(os.environ, {"DB_NAME": "example", "DB_USER": "test", "DB_PASSWORD": "local"}, clear=True)
+    @patch.object(psycopg2, "connect")
+    def test_preserves_warsaw_wall_time_and_measurement_order_on_insert(self, connect: Mock) -> None:
+        stamp = datetime(2026, 7, 8, 9, 15, 2, 123456, tzinfo=ZoneInfo("Europe/Warsaw"))
+        db_handler.insert_stats(stamp, 41, 56, 0, 12)
+        connect.assert_called_once_with(dbname="example", user="test", password="local", host="db", port=5432)
+        cursor = connect.return_value.cursor.return_value.__enter__.return_value
+        cursor.execute.assert_called_once()
+        query, values = cursor.execute.call_args.args
+        self.assertIn('INSERT INTO "poolStats"', query)
+        self.assertEqual(values[1:], (stamp.replace(tzinfo=None), 41, 56, 0, 12))
+        connect.return_value.close.assert_called_once_with()
 
 
 class GenerateStatsTests(unittest.TestCase):
@@ -61,7 +88,7 @@ class GenerateStatsTests(unittest.TestCase):
         self.assertEqual(list(result["time"]), [time(6), time(6, 15), time(21, 45)])
         self.assertEqual(list(result["sport"]), [20, 50, 70])
 
-    def test_days_without_family_occupancy_remain_excluded(self):
+    def test_inactive_family_day_is_excluded_only_from_family_means(self) -> None:
         source = readings(
             ("2026-09-14 08:00:00.123456", 100, 0, 20, 40),
             ("2026-09-21 08:00:00.654321", 30, 10, 6, 80),
@@ -70,27 +97,133 @@ class GenerateStatsTests(unittest.TestCase):
         result = db_handler.generate_stats(source)
 
         self.assertEqual(len(result), 1)
-        self.assertEqual(result.iloc[0]["sport"], 30)
+        self.assertEqual(result.iloc[0].to_dict(), {
+            "weekday": "Monday", "time": time(8), "sport": 65,
+            "family": 10, "small": 13, "ice": 60,
+        })
+
+    def test_only_active_facilities_contribute_but_individual_zeros_count(self) -> None:
+        source = readings(
+            ("2026-09-14 08:00:00", 0, 20, None, 0),
+            ("2026-09-14 08:15:00", 12, 0, 4, -1),
+            ("2026-09-14 08:30:00", -1, None, -1, 0),
+            ("2026-09-21 08:00:00", 10, 0, -1, 0),
+            ("2026-09-21 08:15:00", -1, 0, 0, 0),
+            ("2026-09-21 22:00:00", 20, 18, 14, 32),
+        )
+        original = source.copy(deep=True)
+        result = db_handler.generate_stats(source).set_index("time")
+        self.assertEqual(list(result.index), [time(8), time(8, 15)])
+        self.assertEqual(result["sport"].tolist(), [5, 12])
+        self.assertEqual(result["family"].tolist(), [20, 0])
+        self.assertTrue(pd.isna(result.loc[time(8), "small"]))
+        self.assertEqual(result.loc[time(8, 15), "small"], 4)
+        self.assertTrue(result["ice"].isna().all())
+        pd.testing.assert_frame_equal(source, original)
+
+    def test_one_vote_per_day_and_round_only_the_weekday_result(self) -> None:
+        source = readings(
+            ("2026-09-21 09:00:00", 24, 2, 0, 42),
+            ("2026-09-14 09:13:00", 9, 4, 0, 12),
+            ("2026-09-14 09:01:00", 8, 5, 0, 12),
+        )
+        result = db_handler.generate_stats(source)
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result.iloc[0]["sport"], 16)
+        self.assertEqual(result.iloc[0]["family"], 3)
+        self.assertEqual(result.iloc[0]["ice"], 27)
+
+    def test_zeros_in_a_wholly_inactive_day_do_not_halve_an_active_week(self) -> None:
+        source = readings(
+            ("2024-03-23 11:00:00", 78, 134, 16, 0),
+            ("2024-03-30 11:00:00", 0, 126, 0, 49),
+        )
+        result = db_handler.generate_stats(source)
+        self.assertEqual(result.iloc[0].to_dict(), {
+            "weekday": "Saturday", "time": time(11), "sport": 78,
+            "family": 130, "small": 16, "ice": 49,
+        })
+
+    @patch.object(db_handler, "get_db_connection")
+    def test_missing_means_are_written_as_sql_nulls_in_the_same_transaction(self, connect: Mock) -> None:
+        result = db_handler.generate_stats(readings(
+            ("2026-09-14 08:00:00", 0, 12, 0, -1),
+            ("2026-09-14 08:15:00", 7, 15, 0, 0),
+        ))
+        self.assertIs(db_handler.replace_history_from_df(result), result)
+        cursor = connect.return_value.cursor.return_value.__enter__.return_value
+        calls = cursor.execute.call_args_list
+        self.assertIn("LOCK TABLE", calls[0].args[0])
+        self.assertIn("DELETE FROM", calls[1].args[0])
+        self.assertEqual([call.args[1][1:7] for call in calls[2:]], [
+            ("Monday", time(8), 0, 12, None, None),
+            ("Monday", time(8, 15), 7, 15, None, None),
+        ])
+        self.assertIn("update_datetime", calls[2].args[0])
+        self.assertEqual(calls[2].args[1][7], calls[3].args[1][7])
+        self.assertIsNone(calls[2].args[1][7].tzinfo)
+        connect.return_value.__exit__.assert_called_once_with(None, None, None)
 
 
 class UpdateHistoryTests(unittest.TestCase):
+    @patch.object(db_handler, "get_db_config", return_value={
+        "dbname": "test", "user": "test", "password": "test", "host": "localhost", "port": 5432,
+    })
+    def test_loads_fourteen_complete_warsaw_days_independent_of_database_clock(self, config: Mock) -> None:
+        # Exercise the actual query and parameter binding with a disposable in-memory table.
+        for clock, start, end in [
+            ("2026-03-29T22:05:00", "2026-03-16", "2026-03-30"),
+            ("2026-10-25T23:05:00", "2026-10-12", "2026-10-26"),
+        ]:
+            with self.subTest(clock=clock):
+                engine = create_engine("sqlite://")
+                now = datetime.fromisoformat(clock).replace(tzinfo=timezone.utc)
+                with engine.begin() as connection:
+                    connection.exec_driver_sql('CREATE TABLE "poolStats" (date TIMESTAMP, sport INTEGER)')
+                    connection.exec_driver_sql('INSERT INTO "poolStats" VALUES (?, ?)', [
+                        (start + " 00:00:00", 1), (end + " 00:00:00", 3),
+                        (end + " 06:00:00", 4), ("2026-01-01 12:00:00", 0),
+                        (now.date().isoformat() + " 23:59:59.999999", 2),
+                    ])
+                with patch.object(db_handler, "create_engine", return_value=engine), \
+                        patch.object(db_handler, "datetime", wraps=datetime) as current:
+                    current.now.side_effect = lambda tz: now.astimezone(tz)
+                    result = db_handler.get_pools_data()
+                self.assertIsNotNone(result)
+                self.assertEqual(result["sport"].tolist(), [1, 2])
+                current.now.assert_called_once_with(ZoneInfo("Europe/Warsaw"))
+
     @patch.object(db_handler, "replace_history_from_df")
     @patch.object(db_handler, "get_pools_data", return_value=None)
     def test_read_failure_preserves_previous_history(self, load, replace):
-        db_handler.update_history()
+        self.assertFalse(db_handler.update_history())
         replace.assert_not_called()
+
+    @patch.object(db_handler, "replace_history_from_df", return_value=None)
+    @patch.object(db_handler, "get_pools_data")
+    @patch.object(db_handler, "datetime", wraps=datetime)
+    def test_failed_write_signals_retry_and_preserves_the_start_day(
+        self, clock: Mock, load: Mock, replace: Mock,
+    ) -> None:
+        started = datetime(2026, 12, 20, 23, 59, 59, tzinfo=db_handler.WARSAW)
+        clock.now.return_value = started
+        load.return_value = readings(("2026-12-19 08:00:00", 0, 8, 4, 12))
+        self.assertIs(db_handler.update_history(), False)
+        load.assert_called_once_with(started.date())
+        self.assertEqual(replace.call_args.kwargs, {"refreshed_at": started})
+        clock.now.assert_called_once_with(db_handler.WARSAW)
 
     @patch.object(db_handler, "replace_history_from_df")
     @patch.object(db_handler, "get_pools_data", return_value=pd.DataFrame())
     def test_successful_empty_read_clears_stale_history(self, load, replace):
-        db_handler.update_history()
+        self.assertIs(db_handler.update_history(), True)
         replace.assert_called_once()
         self.assertTrue(replace.call_args.args[0].empty)
 
     @patch.object(db_handler, "replace_history_from_df")
     @patch.object(db_handler, "get_pools_data")
     def test_all_excluded_days_clear_stale_history(self, load, replace):
-        load.return_value = readings(("2026-09-21 08:00:00", 10, 0, 2, 0))
+        load.return_value = readings(("2026-09-21 08:00:00", 0, 0, -1, 0))
 
         db_handler.update_history()
 
@@ -108,8 +241,19 @@ class UpdateHistoryTests(unittest.TestCase):
         read_sql.return_value = pd.DataFrame()
         self.assertTrue(db_handler.get_pools_data().empty)
 
-        read_sql.side_effect = RuntimeError("Database unavailable")
-        self.assertIsNone(db_handler.get_pools_data())
+        read_sql.side_effect = RuntimeError("private database details")
+        with self.assertLogs(db_handler.__name__, level="ERROR") as logs:
+            self.assertIsNone(db_handler.get_pools_data())
+        self.assertNotIn("private database details", str(logs.output))
+
+    @patch.object(db_handler, "get_db_connection", side_effect=psycopg2.OperationalError("private connection"))
+    def test_database_error_details_do_not_leak_to_the_scheduler_log(self, connect: Mock) -> None:
+        with self.assertLogs(db_handler.__name__, level="ERROR") as logs:
+            db_handler.insert_stats(datetime.now(db_handler.WARSAW), 8, 10, 0, 0)
+            self.assertIsNone(db_handler.replace_history_from_df(pd.DataFrame()))
+        self.assertNotIn("private connection", str(logs.output))
+        self.assertEqual(connect.call_count, 2)
+        self.assertEqual(len(logs.output), 2)
 
 
 @unittest.skipUnless(
@@ -168,6 +312,26 @@ class HistoryTransactionTests(unittest.TestCase):
         self.assertIsNotNone(db_handler.replace_history_from_df(pd.DataFrame()))
 
         self.assertEqual(self.stored_rows(), [])
+
+    def test_refresh_persists_null_for_unsampled_facilities_only(self) -> None:
+        history = db_handler.generate_stats(readings(
+            ("2026-09-21 08:00:00", 0, 25, 0, 0),
+            ("2026-09-21 08:15:00", 10, 0, -1, 0),
+        ))
+        self.assertIsNotNone(db_handler.replace_history_from_df(history))
+        with self.connection, self.connection.cursor() as cursor:
+            cursor.execute("SELECT sport, family, small, ice FROM poolstats_history ORDER BY time")
+            self.assertEqual(cursor.fetchall(), [(0, 25, None, None), (10, 0, None, None)])
+
+    def test_snapshot_records_one_warsaw_timestamp_in_any_database_timezone(self) -> None:
+        with self.connection, self.connection.cursor() as cursor:
+            cursor.execute("SET TIME ZONE 'America/New_York'")
+        refresh = datetime(2026, 3, 29, 22, 5, tzinfo=timezone.utc)
+        history = self.snapshot(("Monday", time(8), 20), ("Tuesday", time(9), 30))
+        self.assertIsNotNone(db_handler.replace_history_from_df(history, refreshed_at=refresh))
+        with self.connection, self.connection.cursor() as cursor:
+            cursor.execute("SELECT DISTINCT update_datetime FROM poolstats_history")
+            self.assertEqual(cursor.fetchall(), [(datetime(2026, 3, 30, 0, 5),)])
 
     def test_failed_insert_rolls_back_delete_and_partial_inserts(self):
         db_handler.replace_history_from_df(self.snapshot(("Monday", time(8), 10)))

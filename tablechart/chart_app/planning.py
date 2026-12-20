@@ -1,86 +1,138 @@
 """Public BOSiR calendars and same-weekday comparisons in Warsaw local time."""
+
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timedelta
+from datetime import date, datetime, time, timedelta
+from math import ceil, floor
 from statistics import mean
+from typing import Any
 from zoneinfo import ZoneInfo
 
 import requests
 from dateutil.easter import easter
 from django.core.cache import cache
-from django.db import connection
-from django.http import JsonResponse
+from django.db import DatabaseError, connection
+from django.http import HttpRequest, JsonResponse
 from django.views.decorators.http import require_GET
 
 WARSAW = ZoneInfo("Europe/Warsaw")
 CALENDARS = {"sport": 13, "family": 3, "small": 12, "ice": 15}
+PLANNING_DAYS = 7
+FIXED_HOLIDAYS = {
+    (1, 1), (1, 6), (5, 1), (5, 3), (8, 15), (11, 1), (11, 11), (12, 24), (12, 25), (12, 26),
+}
 
 
-def sessions(calendar, day):
-    start = datetime.combine(day, datetime.min.time(), WARSAW)
-    end = start + timedelta(days=1)
-    if not calendar["isActive"] or not calendar["tracksCount"]:
-        raise ValueError("Inactive calendar")
-    events = []
+def _parse_day(value: str, today: date) -> date:
+    day = date.fromisoformat(value)
+    if value != day.isoformat() or (day - today).days >= PLANNING_DAYS:
+        raise ValueError("Invalid planning date")
+    return day
+
+
+def _local_time(value: str) -> datetime:
+    stamp = datetime.fromisoformat(value)
+    if stamp.tzinfo is None:
+        raise ValueError("Missing time zone")
+    return stamp.astimezone(WARSAW)
+
+
+def _tracks(raw: object, count: int) -> list[str]:
+    lanes = sorted({int(value.strip()) for value in str(raw).split(",")})
+    if lanes[0] < 1 or lanes[-1] > count:
+        raise ValueError("Invalid lane number")
+    return [str(lane) for lane in lanes]
+
+
+def _calendar_days(calendar: dict, first: date, length: int) -> dict[date, dict[str, Any]]:
+    """Parse each source event once, clipping sessions at local midnight."""
+    count = int(calendar["tracksCount"])
+    if not calendar["isActive"] or count <= 0 or not isinstance(calendar["schedules"], list):
+        raise ValueError("Invalid calendar")
+
+    days = {}
+    for offset in range(length):
+        day = first + timedelta(days=offset)
+        holiday = (day.month, day.day) in FIXED_HOLIDAYS or (day - easter(day.year)).days in (0, 1, 49, 60)
+        days[day] = {"day": day.isoformat(), "tracks": count, "events": [], "holiday": holiday}
+
+    start = datetime.combine(first, time.min, WARSAW)
+    end = start + timedelta(days=length)
     for item in calendar["schedules"]:
         if not item["isActive"]:
             continue
-        a = datetime.fromisoformat(item["startAt"]).astimezone(WARSAW)
-        b = datetime.fromisoformat(item["endAt"]).astimezone(WARSAW)
+        a = _local_time(item["startAt"])
+        b = _local_time(item["endAt"])
         if b <= start or a >= end or b <= a:
             continue
-        events.append({
-            "from": max(0, int((a - start).total_seconds() // 60)),
-            "to": min(1440, int((b - start).total_seconds() // 60)),
-            "public": item["type"] == "wejścia biletowane" and not item.get("closed"),
-            "tracks": str(item["tracksReserved"]).split(","),
-            "closed": bool(item.get("closed")) or item["type"] == "przerwa techniczna",
-        })
-    holiday = day.strftime("%m-%d") in {
-        "01-01", "01-06", "05-01", "05-03", "08-15", "11-01", "11-11", "12-24", "12-25", "12-26",
-    } or (day - easter(day.year)).days in (0, 1, 49, 60)
-    return {"day": day.isoformat(), "tracks": int(calendar["tracksCount"]),
-            "events": events, "holiday": holiday}
+        closed = bool(item.get("closed")) or item["type"] == "przerwa techniczna"
+        public = item["type"] == "wejścia biletowane" and not closed
+        tracks = _tracks(item["tracksReserved"], count)
+        # Round reservations outwards and ticket windows inwards. A fractional
+        # minute must never create extra public availability.
+        left = (a - start).total_seconds() / 60
+        right = (b - start).total_seconds() / 60
+        begin = max(0, ceil(left) if public else floor(left))
+        finish = min(length * 1440, floor(right) if public else ceil(right))
+        while begin < finish:
+            index, minute = divmod(begin, 1440)
+            day = first + timedelta(days=index)
+            until = min(finish - index * 1440, 1440)
+            days[day]["events"].append({
+                "from": minute, "to": until, "public": public, "tracks": tracks, "closed": closed,
+            })
+            begin = (index + 1) * 1440
+
+    for value in days.values():
+        value["events"].sort(key=lambda event: (event["from"], event["to"]))
+    return days
 
 
-def _calendar(pool, day):
-    key = f"calendar:{pool}:{day}"
-    result = cache.get(key)
-    if result is None:
-        try:
-            response = requests.get(
-                f"https://miejskoaktywni.pl/api/schedules_calendars/{CALENDARS[pool]}",
-                timeout=(2, 5),
-            )
-            response.raise_for_status()
-            result = sessions(response.json(), day)
-        except (requests.RequestException, ValueError, TypeError, KeyError):
-            return None
-        cache.set(key, result, 600)
-    return result
+def sessions(calendar: dict, day: date) -> dict[str, Any]:
+    """Return one day's local sessions, rejecting ambiguous calendar data."""
+    return _calendar_days(calendar, day, 1)[day]
+
+
+def _download(pool: str, today: date) -> dict[date, dict]:
+    try:
+        response = requests.get(
+            f"https://miejskoaktywni.pl/api/schedules_calendars/{CALENDARS[pool]}",
+            timeout=(2, 5),
+        )
+        response.raise_for_status()
+        return _calendar_days(response.json(), today, PLANNING_DAYS)
+    except (requests.RequestException, ValueError, TypeError, KeyError, OverflowError):
+        return {}
 
 
 @require_GET
-def timetable(request):
-    day = datetime.now(WARSAW).date()
-    key = f"timetable:{day}"
-    cached = cache.get(key)
-    if cached is not None:
-        return JsonResponse(cached)
-    # One request leaves the other web workers free to serve measurements.
-    with ThreadPoolExecutor(max_workers=4) as executor:
-        results = executor.map(lambda pool: _calendar(pool, day), CALENDARS)
-        payload = dict(zip(CALENDARS, results))
-    cache.set(key, payload, 600 if all(payload.values()) else 60)
-    return JsonResponse(payload)
+def timetable(request: HttpRequest) -> JsonResponse:
+    """Return today or one of the next six days. An unavailable calendar is null."""
+    today = datetime.now(WARSAW).date()
+    try:
+        day = _parse_day(request.GET.get("date", today.isoformat()), today)
+        if day < today:
+            raise ValueError
+    except ValueError:
+        return JsonResponse({"error": "Data poza zakresem grafiku."}, status=400)
+
+    keys = {pool: f"calendar-week:{pool}:{today}" for pool in CALENDARS}
+    weeks = cache.get_many(list(keys.values()))
+    missing = [pool for pool, key in keys.items() if key not in weeks]
+    if missing:
+        with ThreadPoolExecutor(max_workers=len(missing)) as executor:
+            results = executor.map(lambda pool: _download(pool, today), missing)
+            for pool, week in zip(missing, results):
+                cache.set(keys[pool], week, 600 if week else 60)
+                weeks[keys[pool]] = week
+    return JsonResponse({pool: weeks[key].get(day) for pool, key in keys.items()})
 
 
-def averages(rows):
-    # Give each date one vote per quarter-hour, ignoring days without activity
-    # separately for each facility (e.g. summer closure of the rink).
+def averages(rows: list[tuple]) -> dict[str, dict]:
+    """Give each active date one vote per quarter-hour, independently for each facility."""
     days = defaultdict(lambda: defaultdict(list))
     for stamp, *values in rows:
-        slot = stamp.strftime("%H:") + f"{stamp.minute // 15 * 15:02}"
+        slot = f"{stamp.hour:02}:{stamp.minute // 15 * 15:02}"
         for pool, value in zip(CALENDARS, values):
             if value is not None and value >= 0:
                 days[pool, stamp.date()][slot].append(value)
@@ -89,28 +141,36 @@ def averages(rows):
         if any(max(values) > 0 for values in slots.values()):
             for slot, values in slots.items():
                 samples[pool][slot].append(mean(values))
-    return {pool: {slot: {"people": round(mean(values)), "days": len(values)}
-                   for slot, values in slots.items()} for pool, slots in samples.items()}
+    return {
+        pool: {
+            slot: {"people": round(mean(values)), "days": len(values)}
+            for slot, values in slots.items()
+        }
+        for pool, slots in samples.items()
+    }
 
 
 @require_GET
-def typical(request):
+def typical(request: HttpRequest) -> JsonResponse:
+    """Compare a selected visit or archive day with its eight previous complete weekdays."""
+    today = datetime.now(WARSAW).date()
     try:
-        day = datetime.strptime(request.GET.get("date", ""), "%Y-%m-%d").date()
-        if day > datetime.now(WARSAW).date():
-            raise ValueError
+        day = _parse_day(request.GET.get("date", ""), today)
         since = day - timedelta(weeks=8)
     except (ValueError, OverflowError):
-        return JsonResponse({}, status=400)
+        return JsonResponse({"error": "Nieprawidłowa data."}, status=400)
     key = f"typical:{day}"
     result = cache.get(key)
     if result is None:
-        with connection.cursor() as cursor:
-            cursor.execute("""
-                SELECT date, sport, family, small, ice FROM "poolStats"
-                WHERE date >= %s AND date < %s AND EXTRACT(ISODOW FROM date) = %s
-                  AND EXTRACT(HOUR FROM date) BETWEEN 6 AND 23
-            """, [since, day, day.isoweekday()])
-            result = averages(cursor.fetchall())
+        try:
+            with connection.cursor() as cursor:
+                cursor.execute("""
+                    SELECT date, sport, family, small, ice FROM "poolStats"
+                    WHERE date >= %s AND date < %s AND EXTRACT(ISODOW FROM date) = %s
+                      AND EXTRACT(HOUR FROM date) BETWEEN 6 AND 23
+                """, [since, min(day, today), day.isoweekday()])
+                result = averages(cursor.fetchall())
+        except DatabaseError:
+            return JsonResponse({"error": "Nie udało się pobrać średnich."}, status=503)
         cache.set(key, result, 3600)
     return JsonResponse(result)

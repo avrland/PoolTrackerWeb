@@ -12,11 +12,15 @@ export default function HowToUse() {
       <ul className="flex flex-col gap-3 font-body-sm text-[13px] text-on-surface-variant">
         <li className="flex items-start gap-3">
           <Icon name="location_on" variant="rounded" size={18} className="text-primary/60 mt-0.5" />
-          Kliknij "Szczegóły" w kafelkach powyżej, aby sprawdzić godziny otwarcia i adres.
+          Wybierz „Porównaj pływalnie” i ustaw dzień, godzinę wejścia oraz długość wizyty. Zobaczysz, ile torów będzie bez rezerwacji i jakie jest zwykle obłożenie.
+        </li>
+        <li className="flex items-start gap-3">
+          <Icon name="calendar_month" variant="rounded" size={18} className="text-primary/60 mt-0.5" />
+          Otwórz szczegóły obiektu, żeby sprawdzić numery torów. Po wybraniu dostępnego terminu możesz skopiować link lub pobrać wpis do kalendarza.
         </li>
         <li className="flex items-start gap-3">
           <Icon name="touch_app" variant="rounded" size={18} className="text-primary/60 mt-0.5" />
-          Dotknij lub najedź na linię wykresu, aby zobaczyć dokładną godzinę i liczbę osób.
+          Na wykresie wybierz „Osoby” lub „% pojemności”. Wybierz „Pokaż tabelę”, żeby odczytać wartości i pobrać plik CSV w tej samej jednostce.
         </li>
         <li className="flex items-start gap-3">
           <Icon name="visibility" variant="rounded" size={18} className="text-primary/60 mt-0.5" />
@@ -24,10 +28,10 @@ export default function HowToUse() {
         </li>
         <li className="flex items-start gap-3">
           <Icon name="calendar_month" variant="rounded" size={18} className="text-primary/60 mt-0.5" />
-          Wybierz inną datę w kalendarzu, żeby porównać frekwencję z poprzednich dni.
+          Strzałki przy dacie przeniosą Cię do poprzedniego lub następnego dnia z pomiarami.
         </li>
       </ul>
-      <p className="text-right mt-4 font-label-caps text-[10px] text-outline-variant tracking-wider">
+      <p className="text-right mt-4 font-label-caps text-[10px] text-outline tracking-wider">
         System monitoringu basenów BOSiR Białystok
       </p>
     </details>

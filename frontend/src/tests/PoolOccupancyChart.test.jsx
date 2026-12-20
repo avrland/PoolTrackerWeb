@@ -5,13 +5,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ThemeProvider } from '../contexts/ThemeContext.jsx'
 import PoolOccupancyChart from '../components/PoolOccupancyChart.jsx'
 import PoolDetails from '../pages/PoolDetails.jsx'
-import { POOLS } from '../components/FacilityGrid.jsx'
+import { POOLS } from '../facilities.js'
 import useCurrentData from '../hooks/useCurrentData.js'
 
 const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 
 const chart = vi.hoisted(() => vi.fn())
-vi.mock('react-apexcharts', () => ({ default: (props) => {
+vi.mock('../components/LineChart.jsx', () => ({ default: (props) => {
   chart(props)
   return <div data-testid="pool-chart" />
 } }))
@@ -70,6 +70,13 @@ describe('PoolOccupancyChart', () => {
     expect(latestChart().series[0].data[0].y).toBe(0)
   })
 
+  it('marks separate observations even when every connecting segment is missing', () => {
+    const isolated = { date: ['2026-09-26 08:00', '2026-09-26 08:30'], small: [0, 7] }
+    render(wrap(<PoolOccupancyChart pool={POOLS[0]} data={isolated} />))
+    expect(latestChart().series[0].data.map(point => point.y)).toEqual([0, null, 7])
+    expect(latestChart().options.markers.size).toBeGreaterThan(0)
+  })
+
   it('keeps cached measurements visible after a refresh error', () => {
     render(wrap(<PoolOccupancyChart pool={POOLS[0]} data={data} isError />))
     expect(screen.getByTestId('pool-chart')).toBeInTheDocument()
@@ -111,5 +118,22 @@ describe('PoolDetails chart placement', () => {
     expect(screen.getAllByRole('link', { current: 'page' })).toHaveLength(1)
     expect(screen.getByRole('navigation')).toHaveTextContent('Sportowa')
     expect(screen.getByText('Godziny otwarcia')).toBeInTheDocument()
+  })
+
+  it('does not present missing or invalid values in the navigation or summary', () => {
+    useCurrentData.mockReturnValue({
+      hasCurrentData: true, status: 'live', data: { ...data, lastsmall: -1, small_percent: -3 },
+    })
+    renderDetails()
+    expect(screen.getByRole('navigation')).not.toHaveTextContent('-3%')
+    expect(screen.queryByText('Aktualne obłożenie')).not.toBeInTheDocument()
+  })
+
+  it('labels stale occupancy and keeps old percentages out of the navigation', () => {
+    useCurrentData.mockReturnValue({ data, hasCurrentData: true, status: 'stale', freshness: 'Pomiar z 8:05' })
+    renderDetails()
+    expect(screen.getByRole('navigation')).not.toHaveTextContent('10%')
+    expect(screen.getByText('Ostatnie obłożenie')).toBeInTheDocument()
+    expect(screen.getByText('Pomiar z 8:05')).toBeInTheDocument()
   })
 })

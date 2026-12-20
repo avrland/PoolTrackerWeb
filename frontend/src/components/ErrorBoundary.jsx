@@ -12,6 +12,7 @@ export default class ErrorBoundary extends Component {
 
   render() {
     if (this.state.hasError) {
+      if (this.props.fallback) return this.props.fallback
       return (
         <div className="error-message" role="alert">
           <strong>Błąd ładowania danych.</strong>{' '}
