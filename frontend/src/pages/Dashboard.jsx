@@ -1,3 +1,4 @@
+import WrappedBanner from '../components/WrappedBanner.jsx'
 import FacilityGrid from '../components/FacilityGrid.jsx'
 import TodayChart from '../components/TodayChart.jsx'
 import HistoricalChart from '../components/HistoricalChart.jsx'
@@ -15,6 +16,7 @@ export default function Dashboard() {
     <>
       {/* Hero Section: Header + Facility Cards */}
       <section className="flex flex-col gap-6">
+        <WrappedBanner />
         <div className="flex flex-wrap gap-2 justify-between items-end pb-2 border-b border-surface-variant/50">
           <h2 className="font-headline-lg-mobile md:text-3xl text-2xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-on-surface to-on-surface/70 tracking-tight">
             Stan zajętości obiektów BOSiR
