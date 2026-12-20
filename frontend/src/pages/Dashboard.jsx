@@ -8,6 +8,7 @@ import ErrorBoundary from '../components/ErrorBoundary.jsx'
 import HowToUse from '../components/HowToUse.jsx'
 import FAQ from '../components/FAQ.jsx'
 import CurrentStatus from '../components/CurrentStatus.jsx'
+import VisitComparison from '../components/VisitComparison.jsx'
 
 export default function Dashboard() {
   return (
@@ -24,6 +25,9 @@ export default function Dashboard() {
         <ErrorBoundary>
           <FacilityGrid />
         </ErrorBoundary>
+        <ErrorBoundary>
+          <VisitComparison />
+        </ErrorBoundary>
       </section>
 
       {/* Today Chart Section */}
@@ -37,9 +41,6 @@ export default function Dashboard() {
 
       {/* Historical Data Section */}
       <section className="glass-panel p-5 md:p-8 flex flex-col gap-5">
-        <div className="flex justify-between items-center border-b border-surface-variant/40 pb-4">
-          <span className="font-headline-sm text-[15px] font-semibold text-on-surface">Średnia zajętość obiektów (ostatnie 14 dni)</span>
-        </div>
         <ErrorBoundary>
           <HistoricalChart />
         </ErrorBoundary>

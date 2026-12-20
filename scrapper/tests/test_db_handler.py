@@ -88,7 +88,7 @@ class GenerateStatsTests(unittest.TestCase):
         self.assertEqual(list(result["time"]), [time(6), time(6, 15), time(21, 45)])
         self.assertEqual(list(result["sport"]), [20, 50, 70])
 
-    def test_days_without_family_occupancy_remain_excluded(self):
+    def test_inactive_family_day_is_excluded_only_from_family_means(self) -> None:
         source = readings(
             ("2026-09-14 08:00:00.123456", 100, 0, 20, 40),
             ("2026-09-21 08:00:00.654321", 30, 10, 6, 80),
@@ -97,7 +97,69 @@ class GenerateStatsTests(unittest.TestCase):
         result = db_handler.generate_stats(source)
 
         self.assertEqual(len(result), 1)
-        self.assertEqual(result.iloc[0]["sport"], 30)
+        self.assertEqual(result.iloc[0].to_dict(), {
+            "weekday": "Monday", "time": time(8), "sport": 65,
+            "family": 10, "small": 13, "ice": 60,
+        })
+
+    def test_only_active_facilities_contribute_but_individual_zeros_count(self) -> None:
+        source = readings(
+            ("2026-09-14 08:00:00", 0, 20, None, 0),
+            ("2026-09-14 08:15:00", 12, 0, 4, -1),
+            ("2026-09-14 08:30:00", -1, None, -1, 0),
+            ("2026-09-21 08:00:00", 10, 0, -1, 0),
+            ("2026-09-21 08:15:00", -1, 0, 0, 0),
+            ("2026-09-21 22:00:00", 20, 18, 14, 32),
+        )
+        original = source.copy(deep=True)
+        result = db_handler.generate_stats(source).set_index("time")
+        self.assertEqual(list(result.index), [time(8), time(8, 15)])
+        self.assertEqual(result["sport"].tolist(), [5, 12])
+        self.assertEqual(result["family"].tolist(), [20, 0])
+        self.assertTrue(pd.isna(result.loc[time(8), "small"]))
+        self.assertEqual(result.loc[time(8, 15), "small"], 4)
+        self.assertTrue(result["ice"].isna().all())
+        pd.testing.assert_frame_equal(source, original)
+
+    def test_one_vote_per_day_and_round_only_the_weekday_result(self) -> None:
+        source = readings(
+            ("2026-09-21 09:00:00", 24, 2, 0, 42),
+            ("2026-09-14 09:13:00", 9, 4, 0, 12),
+            ("2026-09-14 09:01:00", 8, 5, 0, 12),
+        )
+        result = db_handler.generate_stats(source)
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result.iloc[0]["sport"], 16)
+        self.assertEqual(result.iloc[0]["family"], 3)
+        self.assertEqual(result.iloc[0]["ice"], 27)
+
+    def test_zeros_in_a_wholly_inactive_day_do_not_halve_an_active_week(self) -> None:
+        source = readings(
+            ("2024-03-23 11:00:00", 78, 134, 16, 0),
+            ("2024-03-30 11:00:00", 0, 126, 0, 49),
+        )
+        result = db_handler.generate_stats(source)
+        self.assertEqual(result.iloc[0].to_dict(), {
+            "weekday": "Saturday", "time": time(11), "sport": 78,
+            "family": 130, "small": 16, "ice": 49,
+        })
+
+    @patch.object(db_handler, "get_db_connection")
+    def test_missing_means_are_written_as_sql_nulls_in_the_same_transaction(self, connect: Mock) -> None:
+        result = db_handler.generate_stats(readings(
+            ("2026-09-14 08:00:00", 0, 12, 0, -1),
+            ("2026-09-14 08:15:00", 7, 15, 0, 0),
+        ))
+        self.assertIs(db_handler.replace_history_from_df(result), result)
+        cursor = connect.return_value.cursor.return_value.__enter__.return_value
+        calls = cursor.execute.call_args_list
+        self.assertIn("LOCK TABLE", calls[0].args[0])
+        self.assertIn("DELETE FROM", calls[1].args[0])
+        self.assertEqual([call.args[1][1:] for call in calls[2:]], [
+            ("Monday", time(8), 0, 12, None, None),
+            ("Monday", time(8, 15), 7, 15, None, None),
+        ])
+        connect.return_value.__exit__.assert_called_once_with(None, None, None)
 
 
 class UpdateHistoryTests(unittest.TestCase):
@@ -144,7 +206,7 @@ class UpdateHistoryTests(unittest.TestCase):
     @patch.object(db_handler, "replace_history_from_df")
     @patch.object(db_handler, "get_pools_data")
     def test_all_excluded_days_clear_stale_history(self, load, replace):
-        load.return_value = readings(("2026-09-21 08:00:00", 10, 0, 2, 0))
+        load.return_value = readings(("2026-09-21 08:00:00", 0, 0, -1, 0))
 
         db_handler.update_history()
 
@@ -222,6 +284,16 @@ class HistoryTransactionTests(unittest.TestCase):
         self.assertIsNotNone(db_handler.replace_history_from_df(pd.DataFrame()))
 
         self.assertEqual(self.stored_rows(), [])
+
+    def test_refresh_persists_null_for_unsampled_facilities_only(self) -> None:
+        history = db_handler.generate_stats(readings(
+            ("2026-09-21 08:00:00", 0, 25, 0, 0),
+            ("2026-09-21 08:15:00", 10, 0, -1, 0),
+        ))
+        self.assertIsNotNone(db_handler.replace_history_from_df(history))
+        with self.connection, self.connection.cursor() as cursor:
+            cursor.execute("SELECT sport, family, small, ice FROM poolstats_history ORDER BY time")
+            self.assertEqual(cursor.fetchall(), [(0, 25, None, None), (10, 0, None, None)])
 
     def test_failed_insert_rolls_back_delete_and_partial_inserts(self):
         db_handler.replace_history_from_df(self.snapshot(("Monday", time(8), 10)))

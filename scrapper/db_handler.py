@@ -13,6 +13,8 @@ from sqlalchemy.engine import URL
 
 WARSAW = ZoneInfo("Europe/Warsaw")
 HISTORY_DAYS = 14
+POOLS = ("sport", "family", "small", "ice")
+WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 
 
 def get_db_config() -> dict[str, Any]:
@@ -123,57 +125,25 @@ def get_pools_data() -> pd.DataFrame | None:
 
 
 def generate_stats(df: pd.DataFrame) -> pd.DataFrame:
-    """Calculate average occupancy per weekday and time slot."""
-    df = df.drop(columns=["guid"])
+    """Average each facility's active dates equally for every weekday and quarter."""
+    readings = df.loc[:, list(POOLS)].set_index(pd.to_datetime(df["date"]))
+    readings = readings.between_time("06:00", "22:00", inclusive="left")
+    readings = readings.where(readings >= 0)
 
-    df["date"] = pd.to_datetime(df["date"])
-    df = df.sort_values("date")
-    # Scheduler runs can differ by seconds/microseconds between days.
-    # Keep raw timestamps intact, but aggregate in stable quarter-hour slots.
-    df["time"] = df["date"].dt.floor("15min").dt.time
-    df["hour"] = df["date"].dt.hour
-    df = df[(df["hour"] >= 6) & (df["hour"] < 22)]
-    df["weekday"] = df["date"].dt.day_name()
-    df["day"] = df["date"].dt.date
+    # A facility with only zeros that day may have been closed. Its missing
+    # activity must neither suppress other facilities nor dilute another week.
+    active = readings.groupby(readings.index.normalize()).transform("max").gt(0)
+    daily = readings.where(active).groupby(readings.index.floor("15min")).mean()
+    weekly = daily.groupby([daily.index.day_of_week, daily.index.time]).mean()
+    weekly.index.names = ["weekday", "time"]
+    result = weekly.dropna(how="all").round().reset_index()
+    result["weekday"] = result["weekday"].map(dict(enumerate(WEEKDAYS)))
+    return result
 
-    weekday_order = [
-        "Monday",
-        "Tuesday",
-        "Wednesday",
-        "Thursday",
-        "Friday",
-        "Saturday",
-        "Sunday",
-    ]
-    df["weekday"] = pd.Categorical(
-        df["weekday"],
-        categories=weekday_order,
-        ordered=True,
-    )
 
-    zero_days = df.groupby("day").filter(lambda x: (x["family"] == 0).all())[
-        "day"
-    ].unique()
-    df = df[~df["day"].isin(zero_days)]
-
-    num_rows = len(df)
-    date_range = df["date"].max() - df["date"].min()
-    num_days = df["day"].nunique()
-    print(f"Readings amount: {num_rows}")
-    print(
-        "Date of observation range: "
-        f"{date_range}, started: {df['date'].min()}, ended: {df['date'].max()}"
-    )
-    print(f"Pools working days: {num_days} days")
-
-    avg_df = df.groupby(["weekday", "time"], observed=False).agg(
-        sport=("sport", "mean"),
-        family=("family", "mean"),
-        small=("small", "mean"),
-        ice=("ice", "mean"),
-    ).reset_index().round()
-
-    return avg_df.dropna()
+def _history_count(value: float) -> int | None:
+    """Convert a missing pandas mean to PostgreSQL NULL, preserving measured zero."""
+    return None if pd.isna(value) else int(value)
 
 
 def replace_history_from_df(df: pd.DataFrame) -> pd.DataFrame | None:
@@ -191,17 +161,14 @@ def replace_history_from_df(df: pd.DataFrame) -> pd.DataFrame | None:
                     # the previous committed snapshot until this one commits.
                     cursor.execute("LOCK TABLE poolstats_history IN SHARE ROW EXCLUSIVE MODE")
                     cursor.execute("DELETE FROM poolstats_history")
-                    for _, row in df.iterrows():
+                    for row in df.itertuples(index=False):
                         cursor.execute(
                             insert_query,
                             (
                                 str(uuid.uuid4()),
-                                str(row["weekday"]),
-                                row["time"],
-                                int(row["sport"]),
-                                int(row["family"]),
-                                int(row["small"]),
-                                int(row["ice"]),
+                                row.weekday,
+                                row.time,
+                                *(_history_count(getattr(row, pool)) for pool in POOLS),
                             ),
                         )
 

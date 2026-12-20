@@ -32,13 +32,23 @@ export function measurement(values, index) {
   return isCount(value) ? value : null
 }
 
-/** Build the same series for visual rendering, the accessible table and CSV. */
-export function dashboardSeries(data, historical = false) {
+// The API rounds exact halves to the nearest even integer (Python round).
+function percentOfCapacity(value, capacity) {
+  const exact = value * 100 / capacity
+  const lower = Math.floor(exact)
+  return exact - lower === 0.5 ? lower + lower % 2 : Math.round(exact)
+}
+
+/** Build one set of people or capacity values for the plot, table and CSV. */
+export function dashboardSeries(data, { historical = false, percent = false } = {}) {
   const suffix = historical ? '_stat' : ''
   const rows = timeline(data?.['date' + suffix], historical)
-  const series = chartPools.map(({ id, label }) => ({
+  const series = chartPools.map(({ id, label, capacity }) => ({
     name: label,
-    data: rows.map(({ index }) => measurement(data[id + suffix], index)),
+    data: rows.map(({ index }) => {
+      const value = measurement(data[id + suffix], index)
+      return percent && value !== null ? percentOfCapacity(value, capacity) : value
+    }),
   }))
   const hasData = series.some(s => s.data.some(isCount))
   return { categories: rows.map(row => row.time), series, hasData }

@@ -19,7 +19,7 @@ export function PlanningProvider({ children }) {
     }
   }, [])
   const timetable = useTimetable(now.day)
-  const calendars = timetable.isError ? {} : timetable.data ?? {}
+  const calendars = timetable.data ?? {}
   return (
     <Planning.Provider value={{
       now, calendars, loadingCalendar: timetable.isLoading, refetchCalendar: timetable.refetch,

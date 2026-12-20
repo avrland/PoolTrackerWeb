@@ -8,6 +8,7 @@ import HistoricalChart from '../components/HistoricalChart.jsx'
 import PoolOccupancyChart from '../components/PoolOccupancyChart.jsx'
 import { POOLS } from '../facilities.js'
 import { dashboardOptions } from '../components/chartTheme.js'
+import { dashboardSeries } from '../chartData.js'
 
 vi.mock('@tanstack/react-query', () => ({ useQuery: vi.fn() }))
 vi.mock('../contexts/Planning.jsx', () => ({
@@ -44,6 +45,65 @@ it('distinguishes gaps from zero in dashboard markers and tooltips', () => {
   expect(tooltip.y.formatter(null)).toBe('Brak pomiaru')
   expect(tooltip.y.formatter(0)).toBe('0 os.')
 })
+
+it('thins only the phone axis labels while preserving every timestamp and tooltip', () => {
+  const labels = Array.from({ length: 64 }, (_, index) =>
+    new Date(Date.UTC(2026, 0, 1, 6, index * 15)).toISOString().slice(11, 16))
+  for (const percent of [true, false]) {
+    const options = dashboardOptions(labels, 'dark', 'Wykres dnia', [{ data: labels.map(() => 42) }], percent)
+    const compact = options.responsive.find(item => item.breakpoint > 390)
+    expect(compact.options.xaxis.tickAmount).toBeLessThan(options.xaxis.tickAmount)
+    expect(options.xaxis.categories).toHaveLength(64)
+    expect(options.tooltip.x.formatter(null, { dataPointIndex: 11 })).toBe('08:45')
+  }
+})
+
+it('uses each capacity, applies the same rounding as Django and permits more than 100%', () => {
+  const data = {
+    date: ['2026-12-19 10:00', '2026-12-19 10:15', '2026-12-19 10:30'],
+    sport: [60, 123, 9], family: [75, -1, 0], small: [15, 35, null], ice: [150, 30, 90],
+  }
+  const { series, categories } = dashboardSeries(data, { percent: true })
+  expect(series.map(line => line.data)).toEqual([
+    [50, 102, 8], [50, null, 0], [50, 117, null], [50, 10, 30],
+  ])
+  const options = dashboardOptions(categories, 'dark', 'Zajętość', series, true)
+  expect(options.tooltip.y.formatter(0)).toBe('0%')
+  expect(options.tooltip.y.formatter(null)).toBe('Brak pomiaru')
+  expect(options.yaxis.labels.formatter(40)).toBe('40%')
+  expect(options.yaxis.max).toBeGreaterThanOrEqual(117)
+  expect(dashboardSeries(data).series[0].data).toEqual([60, 123, 9])
+})
+
+it.each([['today', <TodayChart />], ['weekday', <HistoricalChart />]])(
+  'switches units in the %s chart, accessible table and CSV together', async (name, ui) => {
+    const user = userEvent.setup()
+    mount(ui)
+    const percent = screen.getByRole('button', { name: '% pojemności' })
+    const persons = screen.getByRole('button', { name: 'Osoby' })
+    expect(persons).toHaveAttribute('aria-pressed', 'true')
+    await user.click(screen.getByRole('button', { name: 'Pokaż tabelę' }))
+    percent.focus()
+    await user.keyboard('{Enter}')
+    expect(percent).toHaveAttribute('aria-pressed', 'true')
+    expect(persons).toHaveAttribute('aria-pressed', 'false')
+    const series = () => JSON.parse(screen.getByTestId('series').textContent)
+    expect(series()[0].data).toEqual([0, null, 22])
+    const table = within(screen.getByRole('table', { name: /% pojemności/ }))
+    expect(table.getByRole('row', { name: /09:30/ })).toHaveTextContent(/0%/)
+    expect(table.getByRole('row', { name: /09:45/ })).toHaveTextContent('Brak')
+    const link = screen.getByRole('link', { name: 'Pobierz CSV' })
+    expect(link.download).toMatch(/-procent\.csv$/)
+    const csv = decodeURIComponent(link.href.split(',')[1])
+    expect(csv).toContain('Godzina;Pływalnia Sportowa (%);Pływalnia Rodzinna (%)')
+    expect(csv).toContain('09:45;;;;')
+    expect(csv).toContain('10:00;22;')
+    await user.click(persons)
+    expect(series()[0].data).toEqual([0, null, 27])
+    expect(link.download).not.toContain('-procent')
+    expect(table.queryByText(/%/)).not.toBeInTheDocument()
+  },
+)
 
 it.each([['today', <TodayChart />], ['weekday', <HistoricalChart />]])(
   'shows gaps, zero counts and keyboard-readable measurements for %s', async (name, ui) => {

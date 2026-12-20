@@ -6,6 +6,7 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import LineChart from './LineChart.jsx'
 import MeasurementTable from './MeasurementTable.jsx'
+import ChartUnits from './ChartUnits.jsx'
 import { fetchHistoricalData } from '../services/api.js'
 import { ChartSkeleton } from './Skeleton.jsx'
 
@@ -17,6 +18,7 @@ export default function HistoricalChart() {
   const { theme } = useTheme()
   const { now } = usePlanning()
   const [choice, setSelectedDay] = useState(null)
+  const [percent, setPercent] = useState(false)
   const selectedDay = choice ?? (now.weekday + 6) % 7
 
   const { data, isLoading, isError, refetch } = useQuery({
@@ -26,11 +28,19 @@ export default function HistoricalChart() {
     staleTime: 24 * 60 * 60 * 1000,
   })
 
-  const { categories, series, hasData } = dashboardSeries(data, true)
-  const caption = `Średnia liczba osób · ${DAY_NAMES_FULL[selectedDay]} · ostatnie 14 dni`
+  const { categories, series, hasData } = dashboardSeries(data, { historical: true, percent })
+  const title = percent ? 'Średnia zajętość w % pojemności' : 'Średnia liczba osób'
+  const caption = `${title} · ${DAY_NAMES_FULL[selectedDay]} · ostatnie 14 dni`
 
   return (
     <div className="flex flex-col gap-5">
+      <div className="flex flex-wrap gap-3 justify-between items-center border-b border-surface-variant/40 pb-4">
+        <h3 className="font-headline-sm text-lg font-semibold">
+          {title}
+          <span className="block text-sm font-medium text-on-surface-variant">Ostatnie 14 pełnych dni</span>
+        </h3>
+        <ChartUnits label="Jednostka wykresu średnich" percent={percent} onChange={setPercent} />
+      </div>
       <nav className="grid grid-cols-2 min-[450px]:grid-cols-3 sm:grid-cols-4 lg:grid-cols-7 gap-2" aria-label="Wybór dnia tygodnia">
         {DAY_NAMES_FULL.map((name, idx) => (
           <button
@@ -64,15 +74,17 @@ export default function HistoricalChart() {
           </div>
         ) : (
           <LineChart
+            key={String(percent)}
             type="line"
             height="100%"
-            options={dashboardOptions(categories, theme, caption, series)}
+            options={dashboardOptions(categories, theme, caption, series, percent)}
             series={series}
           />
         )}
       </div>
       {hasData && <MeasurementTable categories={categories} series={series}
-        caption={caption} filename={`srednia-${DAY_NAMES_FULL[selectedDay].toLowerCase()}.csv`} />}
+        percent={percent} caption={caption}
+        filename={`srednia-${DAY_NAMES_FULL[selectedDay].toLowerCase()}${percent ? '-procent' : ''}.csv`} />}
     </div>
   )
 }

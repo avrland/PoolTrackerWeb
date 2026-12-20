@@ -7,17 +7,24 @@ and ice rink. It is part of [PoolTracker](https://github.com/avrland/PoolTracker
   After 20 minutes or a failed refresh it labels the reading as stale. Gaps stay
   visible in charts, accessible tables and downloadable CSV files.
 - Browse dates with measurements or compare weekdays using the previous 14
-  complete days. Facility charts can also compare the chosen date with the
-  same weekday in the preceding eight weeks.
+  complete days. The dashboard charts, tables and CSV files support both
+  people and percentage of capacity. Facility charts can also compare the
+  chosen date with the same weekday in the preceding eight weeks.
 - Plan a 45, 60 or 90 minute visit within the next seven calendar days, including
   today. Suggestions use BOSiR reservations and at least two days of observations
   for each quarter-hour. Check the linked schedule before leaving.
+- Compare all three pools at the same time. In the details, see which lanes
+  remain unreserved throughout the visit, copy a link or download an iCalendar
+  event. Saving an event does not book a lane.
 
 Times are local to `Europe/Warsaw`. The existing PostgreSQL column
 `"poolStats"."date"` stores this local wall time without a time zone.
 See the [dashboard specification](specs/007-reliable-pool-dashboard/spec.md),
 [API contracts](specs/007-reliable-pool-dashboard/contracts.md) and
 [verification results](specs/007-reliable-pool-dashboard/verification.md).
+The [comparison rules](specs/008-comparable-visits/spec.md) and
+[checks](specs/008-comparable-visits/verification.md) cover visit links,
+lane changes, percentages and the new independent facility averages.
 
 ## Run with Docker Compose
 
@@ -125,7 +132,7 @@ python -m unittest discover -s scrapper/tests -v
 ```
 
 Set `SCRAPPER_TEST_DATABASE_URL` to an isolated test PostgreSQL database
-to run the three transaction tests. Without it the test runner skips them.
+to run the four transaction tests. Without it the test runner skips them.
 
 ## Backups and recovery
 

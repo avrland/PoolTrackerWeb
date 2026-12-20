@@ -74,9 +74,21 @@ export function visitDays(today) {
   })
 }
 
+// Bound the numbered lane list before constructing it from an external schedule.
+const MAX_CALENDAR_TRACKS = 100
+
 export function hasCalendar(calendar, day) {
-  return calendar?.day === day && Number.isInteger(calendar.tracks) && calendar.tracks > 0 &&
-    Array.isArray(calendar.events) && calendar.events.length > 0
+  if (!calendar || calendar.day !== day || !Number.isInteger(calendar.tracks) ||
+      calendar.tracks < 1 || calendar.tracks > MAX_CALENDAR_TRACKS ||
+      !Array.isArray(calendar.events) || !calendar.events.length) return false
+  return calendar.events.every(event => {
+    if (!isCount(event?.from) || !isCount(event.to) || event.from >= event.to || event.to > 1440 ||
+        (event.public !== undefined && typeof event.public !== 'boolean') ||
+        (event.closed !== undefined && typeof event.closed !== 'boolean')) return false
+    if (event.closed || (event.public && event.tracks === undefined)) return true
+    return Array.isArray(event.tracks) && event.tracks.length > 0 && event.tracks.every(lane =>
+      (typeof lane === 'string' || typeof lane === 'number') && /^[1-9]\d*$/.test(lane) && Number(lane) <= calendar.tracks)
+  })
 }
 
 function stateAt(id, minute, calendar) {
@@ -86,9 +98,11 @@ function stateAt(id, minute, calendar) {
     if (id === 'ice') return { label: 'Brak ślizgawki teraz' }
     if (calendar.holiday) return { label: 'Sprawdź grafik BOSiR' }
   }
-  const reserved = new Set(active.filter(e => !e.public).flatMap(e => e.tracks))
-  const free = calendar.tracks - reserved.size
-  return free > 0 ? { open: true, free } : { label: 'Pełna rezerwacja' }
+  const reserved = new Set(active.filter(e => !e.public).flatMap(e => e.tracks).map(String))
+  const tickets = new Set(active.filter(e => e.public).flatMap(e => e.tracks ?? []).map(String))
+  const tracks = Array.from({ length: calendar.tracks }, (_, i) => String(i + 1))
+    .filter(lane => (!tickets.size || tickets.has(lane)) && !reserved.has(lane))
+  return tracks.length ? { open: true, free: tracks.length, tracks } : { label: 'Pełna rezerwacja' }
 }
 
 /** Continuous public windows, retaining lane changes inside each interval. */
@@ -107,7 +121,9 @@ export function publicWindows(id, { day, weekday }, calendar) {
       if (windows.at(-1)?.end !== from) windows.push({ start: from, segments: [] })
       const window = windows.at(-1)
       window.end = to
-      window.segments.push({ from, to, free: state.free })
+      const previous = window.segments.at(-1)
+      if (previous && previous.tracks.join() === state.tracks.join()) previous.to = to
+      else window.segments.push({ from, to, free: state.free, tracks: state.tracks })
     }
   }
   return windows
@@ -138,6 +154,46 @@ export function availability(id, now, calendar) {
 /** First quarter-hour at or after both opening and the requested time. */
 export const firstVisitStart = (window, now) => Math.ceil(Math.max(now.minutes, window.start) / 15) * 15
 
+function describeVisit(pool, window, typical, start, duration) {
+  const end = start + duration
+  const overlaps = window.segments.filter(s => s.from < end && s.to > start)
+  const free = Math.min(...overlaps.map(s => s.free))
+  const samples = Array.from({ length: duration / 15 }, (_, i) => typical?.[timeLabel(start + i * 15)])
+  if (!samples.every(s => isCount(s?.days) && s.days >= 2 && isCount(s.people))) {
+    return { start, end, free, pct: null, days: null }
+  }
+  const average = samples.reduce((sum, s) => sum + s.people, 0) / samples.length
+  return { start, end, free, pct: average * 100 / pool.capacity, days: Math.min(...samples.map(s => s.days)) }
+}
+
+function roundedVisit(visit) {
+  return { ...visit, pct: visit.pct == null ? null : Math.round(visit.pct) }
+}
+
+function lanePlan(window, start, end) {
+  const periods = window.segments.filter(s => s.from < end && s.to > start)
+    .map(s => ({ from: Math.max(start, s.from), to: Math.min(end, s.to), tracks: s.tracks }))
+  const continuous = periods[0].tracks.filter(lane => periods.every(p => p.tracks.includes(lane)))
+  return { continuous, periods }
+}
+
+/** Check one Warsaw quarter-hour start. Suggest a later start only if the full visit fits. */
+export function visitAt(pool, when, calendar, typical, start, duration) {
+  if (!VISIT_LENGTHS.includes(duration) || !isCount(start) || start % 15 !== 0 ||
+      start < when.minutes || start + duration > 1440) return { status: 'invalid' }
+  if (!hasCalendar(calendar, when.day)) return { status: 'unknown' }
+  for (const window of publicWindows(pool.id, when, calendar)) {
+    if (start >= window.start && start + duration <= window.end) {
+      const visit = describeVisit(pool, window, typical, start, duration)
+      const lanes = pool.id === 'ice' ? null : lanePlan(window, visit.start, visit.end)
+      return { status: 'available', ...roundedVisit(visit), lanes }
+    }
+    const next = firstVisitStart(window, when)
+    if (next > start && next + duration <= window.end) return { status: 'blocked', next }
+  }
+  return { status: 'blocked', next: null }
+}
+
 /** Rank whole visits by mean occupancy, keeping at most two non-overlapping options. */
 export function quietHours(pool, now, calendar, typical, duration = 60) {
   if (!VISIT_LENGTHS.includes(duration) || !typical) return []
@@ -145,16 +201,8 @@ export function quietHours(pool, now, calendar, typical, duration = 60) {
   for (const window of publicWindows(pool.id, now, calendar)) {
     const first = firstVisitStart(window, now)
     for (let start = first; start + duration <= window.end; start += 15) {
-      const end = start + duration
-      const samples = Array.from({ length: duration / 15 }, (_, i) => typical[timeLabel(start + i * 15)])
-      if (!samples.every(s => s?.days >= 2 && isCount(s.people))) continue
-      const average = samples.reduce((sum, s) => sum + s.people, 0) / samples.length
-      const overlaps = window.segments.filter(s => s.from < end && s.to > start)
-      candidates.push({
-        start, end, pct: average * 100 / pool.capacity,
-        days: Math.min(...samples.map(s => s.days)),
-        free: Math.min(...overlaps.map(s => s.free)),
-      })
+      const visit = describeVisit(pool, window, typical, start, duration)
+      if (visit.pct !== null) candidates.push(visit)
     }
   }
   const choices = []
@@ -162,5 +210,5 @@ export function quietHours(pool, now, calendar, typical, duration = 60) {
     if (choices.every(other => Math.abs(window.start - other.start) >= duration)) choices.push(window)
     if (choices.length === 2) break
   }
-  return choices.map(choice => ({ ...choice, pct: Math.round(choice.pct) }))
+  return choices.map(roundedVisit)
 }

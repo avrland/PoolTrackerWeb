@@ -17,10 +17,10 @@ function csvUrl(headers, rows) {
   return 'data:text/csv;charset=utf-8,' + encodeURIComponent('\uFEFF' + text)
 }
 
-export default function MeasurementTable({ caption, filename, categories, series }) {
+export default function MeasurementTable({ caption, filename, categories, series, percent = false }) {
   const [expanded, setExpanded] = useState(false)
   const regionId = useId()
-  const headers = ['Godzina', ...series.map(s => s.name)]
+  const headers = ['Godzina', ...series.map(s => percent ? `${s.name} (%)` : s.name)]
   const rows = expanded ? tableRows(categories, series) : []
   return (
     <div className="min-w-0 text-sm">
@@ -53,7 +53,8 @@ export default function MeasurementTable({ caption, filename, categories, series
                   <tr key={index} className="even:bg-surface-container/50">
                     <th scope="row" className="sticky left-0 px-3 py-2 bg-surface-container-low">{time}</th>
                     {values.map((value, i) => <td key={headers[i + 1]} className="px-3 py-2">
-                      {value ?? <span className="text-xs text-on-surface-variant">Brak</span>}
+                      {value == null ? <span className="text-xs text-on-surface-variant">Brak</span>
+                        : percent ? `${value}%` : value}
                     </td>)}
                   </tr>
                 ))}

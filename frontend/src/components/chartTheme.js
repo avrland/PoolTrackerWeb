@@ -4,8 +4,8 @@ export function chartTheme(theme) {
     text: '#c1c6d6', muted: '#8b90a0', grid: '#414754',
     series: ['#60a5fa', '#fb923c', '#34d399', '#c084fc'],
   } : {
-    text: '#424655', muted: '#727787', grid: '#e1e2ee',
-    series: ['#0D6EFD', '#FF771D', '#20C997', '#9333ea'],
+    text: '#424655', muted: '#656b7d', grid: '#e1e2ee',
+    series: ['#0D6EFD', '#c05200', '#008764', '#9333ea'],
   }
 }
 
@@ -17,10 +17,16 @@ export function hasIsolatedPoints(series) {
 }
 
 /** Shared time and occupancy formatting for the two multi-facility charts. */
-export function dashboardOptions(categories, theme, description, series) {
+export function dashboardOptions(categories, theme, description, series, percent = false) {
   const palette = chartTheme(theme)
   const fontFamily = 'Inter, system-ui, -apple-system, "Segoe UI", sans-serif'
   const axisStyle = { fontSize: '11px', colors: palette.muted }
+  const yaxis = { min: 0, decimalsInFloat: 0, labels: { style: axisStyle } }
+  if (percent) {
+    const peak = Math.max(100, ...series.flatMap(line => line.data))
+    yaxis.max = Math.ceil(peak / 20) * 20
+    yaxis.labels.formatter = value => `${Math.round(value)}%`
+  }
   return {
     chart: {
       type: 'line', toolbar: { show: false }, zoom: { enabled: false },
@@ -34,7 +40,8 @@ export function dashboardOptions(categories, theme, description, series) {
       axisBorder: { show: false }, axisTicks: { show: false },
       labels: { rotate: 0, hideOverlappingLabels: true, style: axisStyle },
     },
-    yaxis: { min: 0, decimalsInFloat: 0, labels: { style: axisStyle } },
+    responsive: [{ breakpoint: 450, options: { xaxis: { tickAmount: 3 } } }],
+    yaxis,
     legend: {
       labels: { colors: palette.text },
       position: 'bottom', horizontalAlign: 'center',
@@ -44,7 +51,7 @@ export function dashboardOptions(categories, theme, description, series) {
     colors: palette.series,
     tooltip: {
       x: { formatter: (value, { dataPointIndex }) => categories[dataPointIndex] ?? value },
-      y: { formatter: value => value == null ? 'Brak pomiaru' : `${value} os.` },
+      y: { formatter: value => value == null ? 'Brak pomiaru' : `${value}${percent ? '%' : ' os.'}` },
       theme,
     },
     dataLabels: { enabled: false },

@@ -111,6 +111,23 @@ it('keeps an explicit weekday and archived date across midnight', async () => {
   expect(screen.getByLabelText('Wybierz datę')).toHaveValue(clock.day)
 })
 
+it('keeps chart unit selections independent and local to the existing data', async () => {
+  fetchHistoricalData.mockResolvedValue({ date_stat: ['10:00'], small_stat: [15] })
+  mount(() => <><TodayChart /><HistoricalChart /></>)
+  await screen.findAllByTestId('series')
+  const [day, week] = screen.getAllByRole('button', { name: '% pojemności' })
+  fireEvent.click(day)
+  expect(week).toHaveAttribute('aria-pressed', 'false')
+  fireEvent.click(week)
+  expect(fetchCurrentData).toHaveBeenCalledTimes(1)
+  expect(fetchHistoricalData).toHaveBeenCalledTimes(1)
+  expect(fetchAvailableDates).toHaveBeenCalledTimes(1)
+  fireEvent.click(screen.getByRole('button', { name: 'Wtorek' }))
+  await waitFor(() => expect(fetchHistoricalData).toHaveBeenCalledWith(1))
+  expect(week).toHaveAttribute('aria-pressed', 'true')
+  expect(day).toHaveAttribute('aria-pressed', 'true')
+})
+
 it('keeps a failed history refresh separate from an empty weekday and supports retry', async () => {
   fetchHistoricalData.mockRejectedValueOnce(new Error('Internal failure'))
   mount(() => <HistoricalChart />)
