@@ -1,7 +1,11 @@
 from django.urls import path
-from . import views, planning
+from . import views, planning, analytics
 
 urlpatterns = [
+    path('admin/', analytics.report),
+    path('admin/login/', analytics.SignIn.as_view()),
+    path('admin/logout/', analytics.sign_out),
+    path('api/analytics/', analytics.collect),
     path('api/timetable/', planning.timetable),
     path('api/typical/', planning.typical),
     path('update_chart/stats<int:day>', views.update_chart),

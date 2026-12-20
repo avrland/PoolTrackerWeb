@@ -13,6 +13,7 @@ export default function App() {
     const from = previous.current
     previous.current = location
     if (from?.pathname === pathname) return
+    window.poolTraffic?.page(pathname)
     if (pathname === '/') {
       const source = from?.state?.dashboardKey === key ? from.state : state
       const origin = source?.origin

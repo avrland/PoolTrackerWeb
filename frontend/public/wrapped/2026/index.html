@@ -21,6 +21,7 @@
 <nav><div><h1>Wrapped 2026</h1><p>Białystok · 3 pływalnie · 1 stycznia – 20 grudnia</p></div><button onclick="show(0)">▶ &nbsp; Obejrzyj relację</button></nav>
 <main></main><footer><details><summary>Jak liczymy wyniki?</summary><p>Źródło danych to pomiary PoolTrackera. Ostatni pomiar pochodzi z 20 grudnia 2026 o 09.30. Sumujemy wskazania trzech pływalni z tej samej chwili. Rekordy poszczególnych obiektów mogą pochodzić z różnych dni. Przy remisie podajemy pierwszą datę rekordu. Wykres pokazuje średnią sumę dla każdej godziny od 6 do 21, po pominięciu pomiarów, w których wszystkie trzy liczniki wskazywały zero. Nie mamy potwierdzenia godzin otwarcia. Liczby opisują osoby obecne jednocześnie, a nie sumę wejść.</p></details></footer>
 <dialog><div id="view"></div><aside><button aria-label="Poprzednia" onclick="show(index-1)">←</button><button onclick="modal.close()">Zamknij</button><button aria-label="Następna" onclick="show(index+1)">→</button></aside></dialog>
+<script src="/traffic-v1.js"></script>
 <script>
 const navy='#061c46',blue='#1049e9',lime='#dcff48',aqua='#55edee',pink='#ff997f',white='#fffef5'
 const svg=(h,s)=>'<svg class="art" viewBox="0 0 400 '+h+'">'+s+'</svg>'
@@ -108,6 +109,7 @@ function show(i){
     card.animate([{transform:'translateX('+(direction*100)+'%)'},{transform:'none'}],timing)
   }
   reveal(card)
+  window.poolTraffic?.slide(index)
 }
 let touchX
 view.addEventListener('touchstart', e => { touchX = e.touches[0].clientX })

@@ -169,3 +169,37 @@ A restore drill remains unverified for this branch.
 
 - Original template by [BootstrapMade](https://bootstrapmade.com/nice-admin-bootstrap-admin-html-template/)
 - Favicon from [Flaticon](https://www.flaticon.com/free-icon/swimmer_3091014?term=swimming+pool&page=1&position=56&origin=tag&related_id=3091014)
+
+## Panel statystyk i Wrapped
+
+Po wdrożeniu zmian na serwerze uruchom w katalogu projektu:
+
+```sh
+docker compose up -d --build web frontend
+docker compose logs --tail=30 web
+docker compose exec web python manage.py createsuperuser
+```
+
+Kontener web uruchamia migracje przy starcie. Pomiń ostatnią komendę, jeśli masz
+już konto superużytkownika. Hasło wpisz w terminalu. Panel działa pod
+`https://basen.bialystok.pl/admin/`. Używaj HTTPS. Proxy przed Nginx musi
+ustawiać X-Forwarded-Proto na https dla ruchu HTTPS. Nginx ogranicza próby
+logowania wspólnie dla panelu. Sesja Django wygasa po 30 minutach lub po
+zamknięciu przeglądarki. Panel nie jest publicznym formularzem rejestracji.
+
+Zbieranie danych zaczyna się po wdrożeniu. Test ręczny: otwórz stronę główną
+w nowej karcie, kliknij baner, otwórz relację i przejdź przez sześć plansz.
+Odśwież panel z filtrem „Dzisiaj”. Powinna przybyć jedna odsłona z banera
+i jedno ukończenie. Dla posta użyj adresu
+`https://basen.bialystok.pl/wrapped/2026/?utm_source=facebook`.
+Źródło to oznaczenie linku lub rozpoznany referrer, nie potwierdzenie kliknięcia.
+Ponowne załadowanie strony liczy się jako nowa odsłona.
+
+Tabela chart_app_pageview przechowuje identyfikator odsłony i losowy identyfikator
+sesji z sessionStorage, czas wejścia, kategorię strony, źródło, typ urządzenia,
+obejrzane plansze i aktywny czas relacji. Nie przechowuje IP ani pełnego URL.
+Logi infrastruktury są osobne. Dane pozostają w bazie do usunięcia. Zamknięcie
+karty zwykle kończy sesję, a blokada pamięci powoduje liczenie sesji na dokument.
+Wyniki są orientacyjne. Skrypt pomija DNT i GPC, a serwer filtruje znane boty.
+Czas zapisuje się przy zmianie planszy, widoczności i zamknięciu relacji.
+CSV zawiera dzienne agregaty z wybranego okresu, według czasu w Warszawie.

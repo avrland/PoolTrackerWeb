@@ -24,7 +24,7 @@ export default function WrappedBanner() {
 
   if (!visible) return null
   return (
-    <a href="/wrapped/2026/"
+    <a href="/wrapped/2026/?utm_source=banner"
       className="relative isolate overflow-hidden rounded-2xl flex flex-wrap items-center justify-between gap-3 px-5 py-4 text-white shadow-md transition-shadow hover:shadow-xl focus-visible:outline-4"
       style={{ background: 'linear-gradient(115deg,#061c46,#1049e9 74%)', color: '#fff' }}>
       <svg aria-hidden="true" className="absolute right-0 bottom-0 -z-10 opacity-40" width="270" height="96">
