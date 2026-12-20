@@ -57,7 +57,7 @@ docker compose logs --tail 50 web scrapper
 ```
 
 For local use open [localhost on port 8008](http://localhost:8008).
-The Compose stack has five services.
+The Compose stack has six services.
 
 | Service | Role |
 | --- | --- |
@@ -65,6 +65,7 @@ The Compose stack has five services.
 | `web` | Django and Gunicorn on internal port 8000, with migrations and static collection on startup |
 | `db` | PostgreSQL 16 with a persistent volume |
 | `scrapper` | Collects readings every 15 minutes and refreshes weekday averages at 00:05 Warsaw time |
+| `forecast` | Trains daily and stores pool predictions and evaluation history in `forecast_state` |
 | `backup` | Writes compressed database backups to `./backups/` |
 
 On an empty database volume PostgreSQL runs
@@ -203,3 +204,8 @@ karty zwykle kończy sesję, a blokada pamięci powoduje liczenie sesji na dokum
 Wyniki są orientacyjne. Skrypt pomija DNT i GPC, a serwer filtruje znane boty.
 Czas zapisuje się przy zmianie planszy, widoczności i zamknięciu relacji.
 CSV zawiera dzienne agregaty z wybranego okresu, według czasu w Warszawie.
+
+## Pool forecast pilot
+
+The separate `forecast` service trains daily and compares predictions with later measurements.
+See [pilot setup, local preview and evaluation](experiments/forecast/README.md#pilotaż-w-tle).
