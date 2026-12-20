@@ -37,14 +37,14 @@ def _count(value: int | None) -> int | None:
 
 
 def _load_fulldata() -> list[tuple]:
-    data = cache.get("fulldata")
+    data = cache.get("fulldata:v2")
     if data is None:
         with connection.cursor() as cursor:
             cursor.execute(
-                "SELECT weekday, time, sport, family, small, ice FROM poolstats_history ORDER BY time ASC"
+                "SELECT weekday, time, sport, family, small, ice, update_datetime FROM poolstats_history ORDER BY time ASC"
             )
             data = cursor.fetchall()
-        cache.set("fulldata", data, 300)
+        cache.set("fulldata:v2", data, 300)
     return data
 
 
@@ -61,13 +61,20 @@ def update_chart(request: HttpRequest, day: int) -> JsonResponse:
 
     series = {f"{pool}_stat": [] for pool in CAPACITIES}
     times = []
-    for name, slot, *values in rows:
+    # All weekdays belong to one atomic snapshot in Warsaw wall time.
+    stamps = {row[-1] for row in rows}
+    period = None
+    if len(stamps) == 1 and None not in stamps:
+        day_after = stamps.pop().date()
+        period = {"start": day_after - timedelta(days=14), "end": day_after - timedelta(days=1)}
+
+    for name, slot, *values, _stamp in rows:
         if name != weekday or slot is None:
             continue
         times.append(slot.isoformat(timespec="minutes"))
         for counts, value in zip(series.values(), values):
             counts.append(_count(value))
-    return JsonResponse({"today": label, "date_stat": times, **series})
+    return JsonResponse({"today": label, "period": period, "date_stat": times, **series})
 
 
 def _measurements(day: date, now: datetime) -> dict[str, Any]:

@@ -1,5 +1,5 @@
 import { ThemeProvider } from '../contexts/ThemeContext.jsx'
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
@@ -169,6 +169,42 @@ describe('weather and history', () => {
     expect(await screen.findByText('Brak danych historycznych dla tego dnia.')).toBeInTheDocument()
     expect(chartArea).toHaveClass('h-[280px]')
     expect(screen.queryByTestId('apex-chart')).not.toBeInTheDocument()
+  })
+
+  it('labels delayed averages and stops polling once the snapshot catches up', async () => {
+    const stats = { date_stat: ['08:00'], sport_stat: [1], family_stat: [2], small_stat: [3] }
+    fetchHistoricalData.mockResolvedValueOnce({
+      ...stats, period: { start: '2026-09-10', end: '2026-09-23' },
+    }).mockResolvedValue({
+      ...stats, period: { start: '2026-09-11', end: '2026-09-24' },
+    })
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    try {
+      mount(<HistoricalChart />)
+      expect(await screen.findByText('10.09.2026 – 23.09.2026')).toBeInTheDocument()
+      expect(screen.getByText('Dane nieaktualne')).toBeInTheDocument()
+      fireEvent.click(screen.getByText('Pokaż tabelę'))
+      expect(screen.getByRole('table')).toHaveAccessibleName(/10.09.2026 – 23.09.2026/)
+      await act(async () => vi.advanceTimersByTimeAsync(300000))
+      await waitFor(() => expect(screen.getByRole('table')).toHaveAccessibleName(/11.09.2026 – 24.09.2026/))
+      expect(screen.queryByText('Dane nieaktualne')).not.toBeInTheDocument()
+      await act(async () => vi.advanceTimersByTimeAsync(300000))
+      expect(fetchHistoricalData).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('allows manual recovery when the snapshot has no reliable period', async () => {
+    const stats = { date_stat: ['08:00'], sport_stat: [1], family_stat: [2], small_stat: [3] }
+    fetchHistoricalData.mockResolvedValueOnce({ ...stats, period: null }).mockResolvedValue({
+      ...stats, period: { start: '2026-09-11', end: '2026-09-24' },
+    })
+    mount(<HistoricalChart />)
+    expect(await screen.findByText('Okres średnich nieznany')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Odśwież średnie' }))
+    expect(await screen.findByText('11.09.2026 – 24.09.2026')).toBeInTheDocument()
+    expect(screen.queryByText('Odśwież średnie')).not.toBeInTheDocument()
   })
 
   it('aligns rink averages with the visible hours', async () => {
