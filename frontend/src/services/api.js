@@ -37,6 +37,7 @@ export const fetchWeather = () => requestJson('/api/weather/')
 export const fetchTimetable = date => requestJson(date
   ? `/api/timetable/?${new URLSearchParams({ date })}`
   : '/api/timetable/')
+export const fetchHeatmap = () => requestJson('/api/heatmap/')
 export const fetchTypical = date => requestJson(`/api/typical/?${new URLSearchParams({ date })}`)
 
 /** Weekdays are numbered from Monday (0) through Sunday (6). */

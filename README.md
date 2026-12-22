@@ -10,21 +10,17 @@ and ice rink. It is part of [PoolTracker](https://github.com/avrland/PoolTracker
   complete days. The dashboard charts, tables and CSV files support both
   people and percentage of capacity. Facility charts can also compare the
   chosen date with the same weekday in the preceding eight weeks.
-- Plan a 45, 60 or 90 minute visit within the next seven calendar days, including
-  today. Suggestions use BOSiR reservations and at least two days of observations
-  for each quarter-hour. Check the linked schedule before leaving.
-- Open a pool’s details to see which lanes
-  remain unreserved throughout the visit, copy a link or download an iCalendar
-  event. Saving an event does not book a lane.
+- The facility heatmap uses `GET /api/heatmap/` for the preceding 28 complete
+  Warsaw days. It groups readings from 06:00 to 22:00 (exclusive) by weekday
+  and hour. Each active date has equal weight, even with missing quarters.
+  Select a cell to see the number of contributing days and switch between
+  people and capacity percentages. A dash means no data.
 
 Times are local to `Europe/Warsaw`. The existing PostgreSQL column
 `"poolStats"."date"` stores this local wall time without a time zone.
 See the [dashboard specification](specs/007-reliable-pool-dashboard/spec.md),
 [API contracts](specs/007-reliable-pool-dashboard/contracts.md) and
 [verification results](specs/007-reliable-pool-dashboard/verification.md).
-The [visit planning rules](specs/008-comparable-visits/spec.md) and
-[checks](specs/008-comparable-visits/verification.md) cover visit links,
-lane changes, percentages and the new independent facility averages.
 
 ## Run with Docker Compose
 

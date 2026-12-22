@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState } from 'react'
-import { useTimetable } from '../hooks/useVisitData.js'
+import { useTimetable } from '../hooks/usePlanningData.js'
 import { warsawNow } from '../planning.js'
 
 const Planning = createContext(null)
@@ -22,7 +22,7 @@ export function PlanningProvider({ children }) {
   const calendars = timetable.data ?? {}
   return (
     <Planning.Provider value={{
-      now, calendars, loadingCalendar: timetable.isLoading, refetchCalendar: timetable.refetch,
+      now, calendars, loadingCalendar: timetable.isLoading,
     }}>
       {children}
     </Planning.Provider>

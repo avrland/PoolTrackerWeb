@@ -1,0 +1,78 @@
+.occupancy-heatmap {
+  container-type: inline-size;
+  --blue: rgb(var(--rgb-primary));
+  --muted: rgb(var(--rgb-on-surface-variant));
+  --soft: rgb(var(--rgb-surface-container-low));
+  --paper: rgb(var(--rgb-surface-container-lowest));
+  font-variant-numeric: tabular-nums;
+}
+.occupancy-heatmap h2 { font-size: 18px; font-weight: 600; line-height: 1.55; }
+.occupancy-heatmap p { font-size: 13px; color: var(--muted); }
+.occupancy-heatmap button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; z-index: 1; }
+.occupancy-heatmap .top, .occupancy-heatmap .foot, .occupancy-heatmap .key, .occupancy-heatmap .summary, .occupancy-heatmap .switch {
+  display: flex; align-items: center; gap: 8px;
+}
+.occupancy-heatmap .top, .occupancy-heatmap .foot, .occupancy-heatmap .summary { justify-content: space-between; }
+.occupancy-heatmap .switch { background: var(--soft); padding: 4px; gap: 2px; border-radius: 12px; font-size: 13px; font-weight: 600; }
+.occupancy-heatmap .switch button { padding: 7px 14px; border-radius: 9px; color: var(--muted); }
+.occupancy-heatmap .switch [aria-pressed=true] { color: var(--blue); background: var(--paper); box-shadow: 0 1px 5px #14285622; }
+.occupancy-heatmap .heat-grid {
+  display: grid;
+  grid-template-columns: 42px repeat(16, minmax(0, 1fr));
+  grid-template-rows: auto;
+  grid-auto-rows: minmax(31px, auto);
+  gap: 5px;
+  margin: 17px 0;
+}
+.occupancy-heatmap .label { font-size: 12px; line-height: 20px; font-weight: 550; color: var(--muted); align-self: center; }
+.occupancy-heatmap .hour { text-align: center; }
+.occupancy-heatmap .hot { color: var(--blue); font-weight: 750; }
+.occupancy-heatmap .square, .occupancy-heatmap i { border-radius: 6px; color: #112d3b; background: var(--tint); }
+.occupancy-heatmap .square { font-weight: 600; font-size: 12px; touch-action: manipulation; }
+.occupancy-heatmap .square:hover { outline: 1px solid var(--blue); }
+.occupancy-heatmap .square[aria-pressed=true] { outline: 2px solid var(--blue); box-shadow: inset 0 0 0 2px var(--paper); font-weight: 800; }
+.occupancy-heatmap .c0 { --tint: #d7f6ed; }
+.occupancy-heatmap .c1 { --tint: #82e0c7; }
+.occupancy-heatmap .c2 { --tint: #ffe7a4; }
+.occupancy-heatmap .c3 { --tint: #ffb589; }
+.occupancy-heatmap .c4 { --tint: #ff827a; }
+.occupancy-heatmap .missing { display: grid; place-items: center; color: var(--muted); background: var(--soft); border-radius: 6px; }
+.occupancy-heatmap .key { font-size: 12px; color: var(--muted); gap: 5px; }
+.occupancy-heatmap i { width: 24px; height: 12px; border-radius: 4px; }
+.occupancy-heatmap .summary { gap: 18px; background: var(--soft); border-radius: 13px; padding: 10px 14px; font-size: 14px; }
+.occupancy-heatmap .summary p { font-size: 12px; }
+.occupancy-heatmap strong { color: var(--blue); font-size: 17px; white-space: nowrap; letter-spacing: -.03em; }
+.occupancy-heatmap .heat-grid > * { grid-column: var(--col); grid-row: var(--row); }
+
+@container (max-width: 735px) {
+  .occupancy-heatmap .heat-grid > * { grid-column: var(--row); grid-row: var(--col); }
+  .occupancy-heatmap .hour::after { content: ":00"; }
+  .occupancy-heatmap .heat-grid {
+    --compact: 1;
+    grid-template-columns: 41px repeat(7, minmax(0, 1fr));
+    grid-auto-rows: minmax(29px, auto);
+    gap: 4px;
+  }
+  .occupancy-heatmap .hour { text-align: left; }
+  .occupancy-heatmap .weekday { text-align: center; }
+  .occupancy-heatmap .foot { flex-direction: column; gap: 14px; }
+  .occupancy-heatmap .summary { width: 100%; }
+}
+
+@container (max-width: 420px) {
+  .occupancy-heatmap h2 { font-size: 16px; }
+  .occupancy-heatmap p, .occupancy-heatmap .label, .occupancy-heatmap .square { font-size: 11px; }
+  .occupancy-heatmap .switch button { padding: 7px 9px; }
+  .occupancy-heatmap .switch { font-size: 12px; }
+  .occupancy-heatmap .top { flex-wrap: wrap; }
+  .occupancy-heatmap .heat-grid { grid-template-columns: 34px repeat(7,minmax(0,1fr)); gap: 3px; }
+  .occupancy-heatmap .summary { gap: 4px; flex-wrap: wrap; font-size: 12px; padding: 10px; }
+  .occupancy-heatmap .summary p { font-size: 11px; }
+  .occupancy-heatmap strong { font-size: 15px; }
+  .occupancy-heatmap i { width: 18px; }
+}
+
+@container (max-width: 290px) {
+  .occupancy-heatmap .square { font-size: 10px; }
+  .occupancy-heatmap .label { font-size: 10px; }
+}

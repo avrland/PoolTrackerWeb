@@ -32,17 +32,11 @@ export default function FAQ() {
           </p>
         </div>
         <div>
-          <h4 className="text-sm font-semibold text-on-surface mb-1.5">4. Skąd biorą się propozycje godzin wizyty?</h4>
+          <h4 className="text-sm font-semibold text-on-surface mb-1.5">4. Jak czytać mapę typowego obłożenia?</h4>
           <p className="text-[13px] text-on-surface-variant leading-relaxed pl-3.5">
-            Sprawdzamy, czy cała wizyta mieści się w grafiku. Dla każdego kwadransa wymagamy pomiarów z co najmniej dwóch takich samych dni tygodnia
-            z poprzednich ośmiu tygodni. Średnia pomaga wybrać porę, ale nie gwarantuje wolnego miejsca.
-          </p>
-        </div>
-        <div>
-          <h4 className="text-sm font-semibold text-on-surface mb-1.5">5. Czy zapis terminu rezerwuje tor?</h4>
-          <p className="text-[13px] text-on-surface-variant leading-relaxed pl-3.5">
-            Nie. Plik .ics pozwala dodać wizytę do własnego kalendarza. Na torze bez rezerwacji mogą pływać inne osoby.
-            Godziny w planerze podajemy według czasu w Polsce. Przed wyjściem sprawdź aktualny grafik BOSiR.
+            Każde pole pokazuje średnią dla wybranej godziny i dnia tygodnia z ostatnich 28 pełnych dni.
+            Każdy dzień z pomiarami ma taką samą wagę. Kreska oznacza brak danych.
+            Przed wyjściem sprawdź godziny otwarcia i grafik BOSiR.
           </p>
         </div>
         <p className="text-sm text-on-surface-variant">Pomiar odbywa się co 15 minut. Po 20 minutach dane uznajemy za nieaktualne.</p>

@@ -1,8 +1,7 @@
-import VisitPlanner from '../components/VisitPlanner.jsx'
+import OccupancyHeatmap from '../components/OccupancyHeatmap.jsx'
 import { usePlanning } from '../contexts/Planning.jsx'
 import { availability, hours, isCount, timeLabel, trend } from '../planning.js'
-import { useTypical } from '../hooks/useVisitData.js'
-import { visitSearch } from '../hooks/useVisitSelection.js'
+import { useTypical } from '../hooks/usePlanningData.js'
 import useDailySeries from '../hooks/useDailySeries.js'
 import { useLayoutEffect, useRef } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
@@ -13,8 +12,7 @@ import PoolOccupancyChart from '../components/PoolOccupancyChart.jsx'
 import { POOLS, occupancyColor } from '../facilities.js'
 
 function PoolNavigation({ selected, data }) {
-  const { state, search } = useLocation()
-  const visit = visitSearch(search)
+  const { state } = useLocation()
   return (
     <nav aria-label="Obiekty BOSiR" className="sticky top-16 z-20 -mx-4 px-3 py-3 bg-background border-b border-outline-variant/50 lg:mx-0 lg:top-24 lg:bg-transparent lg:p-0 lg:border-0">
       <h2 className="hidden lg:block text-lg font-bold mb-4">Obiekty BOSiR</h2>
@@ -25,7 +23,7 @@ function PoolNavigation({ selected, data }) {
           return (
             <Link
               key={pool.id}
-              to={`/pool/${pool.id}${visit}`}
+              to={`/pool/${pool.id}`}
               replace
               state={state}
               aria-current={current ? 'page' : undefined}
@@ -115,7 +113,7 @@ export default function PoolDetails() {
               <p className="text-sm mt-1">{ranges ? `Standardowo dziś · ${ranges}` : pool.hours}</p>
               <p className="text-xs mt-2 text-on-surface-variant">Sprawdź grafik przed wyjściem. Godziny mogą się zmienić.</p>
             </section>
-            <VisitPlanner pool={pool} />
+            <OccupancyHeatmap key={id} pool={pool} now={now} />
             <div className="min-w-0 lg:col-span-2">
               <PoolOccupancyChart pool={pool} data={daily.data} date={date} today={now.day}
                 isError={daily.stale} loading={daily.loading} failed={daily.failed}

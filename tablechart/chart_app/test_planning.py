@@ -1,6 +1,6 @@
 """Public calendar and weekday sampling contracts for the seven-day planner."""
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from unittest.mock import Mock, patch
 
 import requests
@@ -161,3 +161,36 @@ class PlannerApiTests(SimpleTestCase):
         self.cursor.execute.side_effect = None
         self.assertEqual(self.client.get("/api/typical/", query).status_code, 200)
         self.assertEqual(self.cursor.execute.call_count, 2)
+
+    def test_heatmap_weights_dates_equally_and_uses_four_complete_warsaw_weeks(self):
+        self.cursor.fetchall.return_value = [
+            (datetime(2026, 11, 21, 8, 1), 10, 0, None, 5),
+            (datetime(2026, 11, 21, 8, 2), 30, 0, -1, 5),
+            (datetime(2026, 11, 21, 8, 15), 40, 0, -1, 5),
+            (datetime(2026, 11, 28, 8, 30), 50, 20, 0, 5),
+            (datetime(2026, 12, 5, 8, 0), 30, None, 0, 5),
+            (datetime(2026, 12, 12, 8, 0), 10, -1, 0, 5),
+            (datetime(2026, 12, 12, 9, 0), 0, 0, 4, 5),
+            (datetime(2026, 12, 14, 8, 0), 17, 0, 0, 0),
+        ]
+        for _ in range(2):
+            data = self.client.get("/api/heatmap/").json()
+            self.assertEqual(data["sport"][5]["8"], {"people": 30, "days": 4})
+            self.assertEqual(data["sport"][0], {"8": {"people": 17, "days": 1}})
+            self.assertEqual(data["family"][5], {"8": {"people": 20, "days": 1}})
+            self.assertEqual(data["small"][5]["8"], {"people": 0, "days": 1})
+            self.assertEqual(data["ice"][6], {})
+        self.cursor.execute.assert_called_once()
+        query, bounds = self.cursor.execute.call_args.args
+        self.assertIn("date >= %s AND date < %s", query)
+        self.assertEqual(bounds, [date(2026, 11, 21), date(2026, 12, 19)])
+        self.clock.now.return_value += timedelta(minutes=16)
+        self.client.get("/api/heatmap/")
+        self.assertEqual(self.cursor.execute.call_args.args[1][-1], date(2026, 12, 20))
+
+    def test_heatmap_retries_after_database_error(self):
+        self.cursor.execute.side_effect = OperationalError("temporary")
+        self.assertEqual(self.client.get("/api/heatmap/").status_code, 503)
+        self.cursor.execute.side_effect = None
+        self.assertEqual(self.client.get("/api/heatmap/").json()["sport"], [{} for _ in range(7)])
+        self.assertEqual(self.client.post("/api/heatmap/").status_code, 405)

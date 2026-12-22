@@ -128,26 +128,68 @@ def timetable(request: HttpRequest) -> JsonResponse:
     return JsonResponse({pool: weeks[key].get(day) for pool, key in keys.items()})
 
 
-def averages(rows: list[tuple]) -> dict[str, dict]:
-    """Give each active date one vote per quarter-hour, independently for each facility."""
+def _active_quarters(rows: list[tuple]):
+    """Keep actual zeros on active dates and combine duplicate readings in a slot."""
     days = defaultdict(lambda: defaultdict(list))
     for stamp, *values in rows:
-        slot = f"{stamp.hour:02}:{stamp.minute // 15 * 15:02}"
+        slot = (stamp.hour, stamp.minute // 15 * 15)
         for pool, value in zip(CALENDARS, values):
             if value is not None and value >= 0:
                 days[pool, stamp.date()][slot].append(value)
-    samples = {pool: defaultdict(list) for pool in CALENDARS}
-    for (pool, _), slots in days.items():
+    for (pool, day), slots in days.items():
         if any(max(values) > 0 for values in slots.values()):
-            for slot, values in slots.items():
-                samples[pool][slot].append(mean(values))
+            yield pool, day, {slot: mean(values) for slot, values in slots.items()}
+
+
+def _sample(values: list[float]) -> dict[str, int]:
+    return {"people": round(mean(values)), "days": len(values)}
+
+
+def averages(rows: list[tuple]) -> dict[str, dict]:
+    """Give each active date one vote per quarter-hour, independently for each facility."""
+    samples = {pool: defaultdict(list) for pool in CALENDARS}
+    for pool, _, slots in _active_quarters(rows):
+        for (hour, minute), value in slots.items():
+            samples[pool][f"{hour:02}:{minute:02}"].append(value)
     return {
-        pool: {
-            slot: {"people": round(mean(values)), "days": len(values)}
-            for slot, values in slots.items()
-        }
+        pool: {slot: _sample(values) for slot, values in slots.items()}
         for pool, slots in samples.items()
     }
+
+
+def hourly_averages(rows: list[tuple]) -> dict[str, list]:
+    """Monday first. Average within dates before comparing the same hour across weeks."""
+    samples = {pool: [defaultdict(list) for _ in range(7)] for pool in CALENDARS}
+    for pool, day, slots in _active_quarters(rows):
+        hours = defaultdict(list)
+        for (hour, _), value in slots.items():
+            hours[hour].append(value)
+        for hour, quarters in hours.items():
+            samples[pool][day.weekday()][hour].append(mean(quarters))
+    return {
+        pool: [{hour: _sample(values) for hour, values in day.items()} for day in week]
+        for pool, week in samples.items()
+    }
+
+
+@require_GET
+def heatmap(request: HttpRequest) -> JsonResponse:
+    """One shared snapshot for the last four complete weeks in Warsaw wall time."""
+    today = datetime.now(WARSAW).date()
+    key = f"heatmap:{today}"
+    result = cache.get(key)
+    if result is None:
+        try:
+            with connection.cursor() as cursor:
+                cursor.execute("""
+                    SELECT date, sport, family, small, ice FROM "poolStats"
+                    WHERE date >= %s AND date < %s AND EXTRACT(HOUR FROM date) BETWEEN 6 AND 21
+                """, [today - timedelta(weeks=4), today])
+                result = hourly_averages(cursor.fetchall())
+        except DatabaseError:
+            return JsonResponse({"error": "Nie udało się pobrać mapy obłożenia."}, status=503)
+        cache.set(key, result, 3600)
+    return JsonResponse(result)
 
 
 @require_GET

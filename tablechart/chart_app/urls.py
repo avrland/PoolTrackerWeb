@@ -8,6 +8,7 @@ urlpatterns = [
     path('admin/logout/', analytics.sign_out),
     path('api/analytics/', analytics.collect),
     path('api/timetable/', planning.timetable),
+    path('api/heatmap/', planning.heatmap),
     path('api/typical/', planning.typical),
     path('update_chart/stats<int:day>', views.update_chart),
     path('get_date_data/', views.get_date_data, name='get_date_data'),

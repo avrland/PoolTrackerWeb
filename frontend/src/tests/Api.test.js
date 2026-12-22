@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { fetchAvailableDates, fetchCurrentData, fetchDateData, fetchHistoricalData,
+import { fetchAvailableDates, fetchCurrentData, fetchHeatmap, fetchDateData, fetchHistoricalData,
   fetchTimetable, fetchTypical, fetchWeather } from '../services/api.js'
 
 beforeEach(() => vi.stubGlobal('fetch', vi.fn()))
@@ -15,7 +15,7 @@ it('uses an opaque request header, sends cookies and keeps session proof out of 
   expect(options.signal).toBeDefined()
 })
 
-it.each([fetchCurrentData, fetchAvailableDates, fetchWeather, fetchTimetable,
+it.each([fetchHeatmap, fetchCurrentData, fetchAvailableDates, fetchWeather, fetchTimetable,
   () => fetchHistoricalData(6), () => fetchTypical('2026-12-19'), () => fetchDateData('2026-12-15', 'proof')])
 ('carries the HTTP status for recovery without exposing server content', async fn => {
   fetch.mockResolvedValue({ ok: false, status: 403, json: vi.fn() })

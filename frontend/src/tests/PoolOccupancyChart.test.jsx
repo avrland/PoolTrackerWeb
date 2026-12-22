@@ -100,7 +100,11 @@ describe('PoolDetails chart placement', () => {
   it('shows current occupancy before the daily chart', () => {
     renderDetails()
     const section = screen.getByRole('region', { name: 'Dzisiejsze obłożenie: Pływalnia Kameralna' })
-    expect(screen.getByText('Aktualne obłożenie').compareDocumentPosition(section))
+    const map = screen.getByRole('region', { name: 'Typowe obłożenie' })
+    expect(screen.queryByText('Zaplanuj wizytę')).not.toBeInTheDocument()
+    expect(screen.getByText('Aktualne obłożenie').compareDocumentPosition(map))
+      .toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(map.compareDocumentPosition(section))
       .toBe(Node.DOCUMENT_POSITION_FOLLOWING)
   })
 

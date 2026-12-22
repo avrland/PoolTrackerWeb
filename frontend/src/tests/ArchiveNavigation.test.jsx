@@ -12,7 +12,7 @@ vi.mock('../contexts/Planning.jsx', () => ({
 }))
 vi.mock('../services/api.js', () => ({
   fetchCurrentData: vi.fn(), fetchAvailableDates: vi.fn(), fetchDateData: vi.fn(),
-  fetchTypical: vi.fn(async () => ({})),
+  fetchTypical: vi.fn(async () => ({})), fetchHeatmap: vi.fn(async () => ({})),
 }))
 vi.mock('../components/LineChart.jsx', () => ({
   default: ({ series }) => <div data-testid="series">{JSON.stringify(series)}</div>,
