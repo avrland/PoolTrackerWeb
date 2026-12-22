@@ -50,12 +50,6 @@ export function hours(id, weekday) {
   return [[id === 'sport' && weekday === 4 ? 420 : 375, 1290]]
 }
 
-export function bestPool(pools, data, states) {
-  return pools.filter(p => p.id !== 'ice' && states[p.id]?.open && !states[p.id].soon &&
-    isCount(data?.[p.lastKey]) && data[p.lastKey] < p.capacity)
-    .sort((a, b) => data[a.lastKey] / a.capacity - data[b.lastKey] / b.capacity)[0]
-}
-
 export const VISIT_LENGTHS = [45, 60, 90]
 
 const visitLabel = new Intl.DateTimeFormat('pl-PL', {

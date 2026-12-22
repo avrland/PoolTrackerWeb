@@ -66,7 +66,7 @@ def update_chart(request: HttpRequest, day: int) -> JsonResponse:
     period = None
     if len(stamps) == 1 and None not in stamps:
         day_after = stamps.pop().date()
-        period = {"start": day_after - timedelta(days=14), "end": day_after - timedelta(days=1)}
+        period = {"start": day_after - timedelta(weeks=4), "end": day_after - timedelta(days=1)}
 
     for name, slot, *values, _stamp in rows:
         if name != weekday or slot is None:

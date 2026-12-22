@@ -72,7 +72,6 @@ describe('current data loading states', () => {
     fetchCurrentData.mockResolvedValue({ ...CURRENT, lastdate: '25.09.2026 09:30' })
     mount(<CurrentView />)
     expect(await screen.findByText('Dane nieaktualne · 25.09.2026 09:30')).toBeInTheDocument()
-    expect(screen.queryByText('Gdzie teraz popływać?')).not.toBeInTheDocument()
   })
 
   it('shows live rink occupancy and links to its statistics', async () => {
@@ -174,19 +173,19 @@ describe('weather and history', () => {
   it('labels delayed averages and stops polling once the snapshot catches up', async () => {
     const stats = { date_stat: ['08:00'], sport_stat: [1], family_stat: [2], small_stat: [3] }
     fetchHistoricalData.mockResolvedValueOnce({
-      ...stats, period: { start: '2026-09-10', end: '2026-09-23' },
+      ...stats, period: { start: '2026-08-27', end: '2026-09-23' },
     }).mockResolvedValue({
-      ...stats, period: { start: '2026-09-11', end: '2026-09-24' },
+      ...stats, period: { start: '2026-08-28', end: '2026-09-24' },
     })
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
     try {
       mount(<HistoricalChart />)
-      expect(await screen.findByText('10.09.2026 – 23.09.2026')).toBeInTheDocument()
+      expect(await screen.findByText('27.08.2026 – 23.09.2026')).toBeInTheDocument()
       expect(screen.getByText('Dane nieaktualne')).toBeInTheDocument()
       fireEvent.click(screen.getByText('Pokaż tabelę'))
-      expect(screen.getByRole('table')).toHaveAccessibleName(/10.09.2026 – 23.09.2026/)
+      expect(screen.getByRole('table')).toHaveAccessibleName(/27.08.2026 – 23.09.2026/)
       await act(async () => vi.advanceTimersByTimeAsync(300000))
-      await waitFor(() => expect(screen.getByRole('table')).toHaveAccessibleName(/11.09.2026 – 24.09.2026/))
+      await waitFor(() => expect(screen.getByRole('table')).toHaveAccessibleName(/28.08.2026 – 24.09.2026/))
       expect(screen.queryByText('Dane nieaktualne')).not.toBeInTheDocument()
       await act(async () => vi.advanceTimersByTimeAsync(300000))
       expect(fetchHistoricalData).toHaveBeenCalledTimes(2)
@@ -198,12 +197,12 @@ describe('weather and history', () => {
   it('allows manual recovery when the snapshot has no reliable period', async () => {
     const stats = { date_stat: ['08:00'], sport_stat: [1], family_stat: [2], small_stat: [3] }
     fetchHistoricalData.mockResolvedValueOnce({ ...stats, period: null }).mockResolvedValue({
-      ...stats, period: { start: '2026-09-11', end: '2026-09-24' },
+      ...stats, period: { start: '2026-08-28', end: '2026-09-24' },
     })
     mount(<HistoricalChart />)
     expect(await screen.findByText('Okres średnich nieznany')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Odśwież średnie' }))
-    expect(await screen.findByText('11.09.2026 – 24.09.2026')).toBeInTheDocument()
+    expect(await screen.findByText('28.08.2026 – 24.09.2026')).toBeInTheDocument()
     expect(screen.queryByText('Odśwież średnie')).not.toBeInTheDocument()
   })
 

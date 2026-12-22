@@ -20,8 +20,7 @@ export default function App() {
       const source = from?.state?.dashboardKey === key ? from.state : state
       const origin = source?.origin
       if (origin) {
-        const tile = document.getElementById(`${source.comparison ? 'compare' : 'facility'}-${origin}`)
-          ?? document.getElementById('compare-toggle')
+        const tile = document.getElementById(`facility-${origin}`)
         tile?.focus({ preventScroll: true })
         tile?.scrollIntoView?.({ block: 'nearest' })
       }

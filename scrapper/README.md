@@ -49,7 +49,7 @@ substitute a capacity or a zero for missing data.
 
 ## Weekday averages
 
-History covers the previous 14 complete Warsaw calendar days, regardless of the
+History covers the previous 28 complete Warsaw calendar days, regardless of the
 database time zone. It uses 15-minute slots from 06:00 inclusive to 22:00
 exclusive. For example, 08:00:01 and 08:14:59 both fall in the 08:00 slot.
 

@@ -28,7 +28,7 @@ export function visitSearch(search) {
 }
 
 /** Keep an explicit visit in the URL. The default detail view follows Warsaw midnight. */
-export default function useVisitSelection({ compare = false, ice = false } = {}) {
+export default function useVisitSelection({ ice = false } = {}) {
   const { now } = usePlanning()
   const { state } = useLocation()
   const [params, setParams] = useSearchParams()
@@ -41,28 +41,22 @@ export default function useVisitSelection({ compare = false, ice = false } = {})
   const duration = length ?? 60
   const options = ice ? rinkStarts : swimStarts
   const start = options.find(value => timeLabel(value) === params.get('at')) ?? null
-  const invalid = !choice || !length || (start === null && (params.has('at') || compare)) ||
+  const invalid = !choice || !length || (start === null && params.has('at')) ||
     (start !== null && (!params.has('visit') || start < when.minutes || start + duration > 1440))
 
   function update(next) {
     const query = new URLSearchParams(params)
     for (const key of VISIT_KEYS) query.delete(key)
-    if (next) {
-      const visit = { day, start, duration, ...next }
-      if (visit.start !== null || visit.day !== now.day) query.set('visit', visit.day)
-      if (visit.start !== null) query.set('at', timeLabel(visit.start))
-      if (visit.duration !== 60) query.set('duration', visit.duration)
-    }
+    const visit = { day, start, duration, ...next }
+    if (visit.start !== null || visit.day !== now.day) query.set('visit', visit.day)
+    if (visit.start !== null) query.set('at', timeLabel(visit.start))
+    if (visit.duration !== 60) query.set('duration', visit.duration)
     setParams(query, { replace: true, state, preventScrollReset: true })
   }
 
-  function nearest() {
+  function showToday() {
     timeInput.current?.focus()
-    if (!compare) return update({ day: now.day, start: null })
-    const next = Math.max(FIRST_SWIM, Math.ceil(now.minutes / MINUTES) * MINUTES)
-    update(next + duration <= LAST_SWIM
-      ? { day: now.day, start: next }
-      : { day: dates[1].day, start: FIRST_SWIM })
+    update({ day: now.day, start: null })
   }
 
   function chooseStart(minute) {
@@ -72,7 +66,7 @@ export default function useVisitSelection({ compare = false, ice = false } = {})
   }
 
   return {
-    compare, open: params.has('visit'), invalid, nearest, update, timeInput, chooseStart,
-    dates, when, start, duration, options, search: visitSearch(params),
+    invalid, showToday, update, timeInput, chooseStart,
+    dates, when, start, duration, options,
   }
 }

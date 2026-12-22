@@ -1,7 +1,7 @@
 import os
 import unittest
 from contextlib import nullcontext
-from datetime import datetime, time, timezone
+from datetime import datetime, time, timedelta, timezone
 from unittest.mock import Mock, patch
 from zoneinfo import ZoneInfo
 
@@ -52,8 +52,10 @@ class ReadingStorageTests(unittest.TestCase):
 
 
 class GenerateStatsTests(unittest.TestCase):
-    def test_averages_same_quarter_hour_across_weeks(self):
+    def test_averages_same_quarter_hour_across_four_weeks(self):
         source = readings(
+            ("2026-08-31 08:00:00", 50, 60, 10, 100),
+            ("2026-09-07 08:00:00", 70, 80, 14, 140),
             ("2026-09-14 08:00:00.123456", 10, 20, 2, 40),
             ("2026-09-21 08:00:01.654321", 30, 40, 6, 80),
             ("2026-09-21 08:15:00.456789", 50, 60, 10, 100),
@@ -65,7 +67,7 @@ class GenerateStatsTests(unittest.TestCase):
         self.assertEqual(len(result), 2)
         self.assertEqual(
             result.loc[("Monday", time(8))].to_dict(),
-            {"sport": 20, "family": 30, "small": 4, "ice": 60},
+            {"sport": 40, "family": 50, "small": 8, "ice": 90},
         )
         self.assertEqual(result.loc[("Monday", time(8, 15)), "sport"], 50)
         pd.testing.assert_frame_equal(source, original)
@@ -169,11 +171,11 @@ class UpdateHistoryTests(unittest.TestCase):
     @patch.object(db_handler, "get_db_config", return_value={
         "dbname": "test", "user": "test", "password": "test", "host": "localhost", "port": 5432,
     })
-    def test_loads_fourteen_complete_warsaw_days_independent_of_database_clock(self, config: Mock) -> None:
+    def test_loads_four_complete_weeks_in_warsaw_independent_of_database_clock(self, config: Mock) -> None:
         # Exercise the actual query and parameter binding with a disposable in-memory table.
         for clock, start, end in [
-            ("2026-03-29T22:05:00", "2026-03-16", "2026-03-30"),
-            ("2026-10-25T23:05:00", "2026-10-12", "2026-10-26"),
+            ("2026-03-29T22:05:00", "2026-03-02", "2026-03-30"),
+            ("2026-10-25T23:05:00", "2026-09-28", "2026-10-26"),
         ]:
             with self.subTest(clock=clock):
                 engine = create_engine("sqlite://")
@@ -182,7 +184,8 @@ class UpdateHistoryTests(unittest.TestCase):
                     connection.exec_driver_sql('CREATE TABLE "poolStats" (date TIMESTAMP, sport INTEGER)')
                     connection.exec_driver_sql('INSERT INTO "poolStats" VALUES (?, ?)', [
                         (start + " 00:00:00", 1), (end + " 00:00:00", 3),
-                        (end + " 06:00:00", 4), ("2026-01-01 12:00:00", 0),
+                        (end + " 06:00:00", 4),
+                        ((datetime.fromisoformat(start) - timedelta(seconds=1)).isoformat(" "), 0),
                         (now.date().isoformat() + " 23:59:59.999999", 2),
                     ])
                 with patch.object(db_handler, "create_engine", return_value=engine), \

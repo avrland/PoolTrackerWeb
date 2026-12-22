@@ -6,14 +6,14 @@ and ice rink. It is part of [PoolTracker](https://github.com/avrland/PoolTracker
 - The dashboard shows the last measurement, its age and the change over 30 minutes.
   After 20 minutes or a failed refresh it labels the reading as stale. Gaps stay
   visible in charts, accessible tables and downloadable CSV files.
-- Browse dates with measurements or compare weekdays using the previous 14
+- Browse dates with measurements or compare weekdays using the previous 28
   complete days. The dashboard charts, tables and CSV files support both
   people and percentage of capacity. Facility charts can also compare the
   chosen date with the same weekday in the preceding eight weeks.
 - Plan a 45, 60 or 90 minute visit within the next seven calendar days, including
   today. Suggestions use BOSiR reservations and at least two days of observations
   for each quarter-hour. Check the linked schedule before leaving.
-- Compare all three pools at the same time. In the details, see which lanes
+- Open a pool’s details to see which lanes
   remain unreserved throughout the visit, copy a link or download an iCalendar
   event. Saving an event does not book a lane.
 
@@ -22,7 +22,7 @@ Times are local to `Europe/Warsaw`. The existing PostgreSQL column
 See the [dashboard specification](specs/007-reliable-pool-dashboard/spec.md),
 [API contracts](specs/007-reliable-pool-dashboard/contracts.md) and
 [verification results](specs/007-reliable-pool-dashboard/verification.md).
-The [comparison rules](specs/008-comparable-visits/spec.md) and
+The [visit planning rules](specs/008-comparable-visits/spec.md) and
 [checks](specs/008-comparable-visits/verification.md) cover visit links,
 lane changes, percentages and the new independent facility averages.
 

@@ -39,11 +39,11 @@ export function VisitNote({ ice = false }) {
   )
 }
 
-export function VisitEstimate({ pool, calendar, visit, loading = false, failed = false, showTime = true }) {
+export function VisitEstimate({ pool, calendar, visit, loading = false, failed = false }) {
   const { start, end, pct, days, free } = visit
   return <>
     <div className="flex flex-wrap justify-between items-baseline gap-x-3">
-      {showTime && <strong className="text-lg text-primary tabular-nums">{period(start, end)}</strong>}
+      <strong className="text-lg text-primary tabular-nums">{period(start, end)}</strong>
       {loading ? <span>Sprawdzam typowe obłożenie…</span>
         : failed ? null : pct === null ? <span>Za mało pomiarów do porównania.</span>
           : <span className="font-semibold tabular-nums">Zwykle {pct}%</span>}
@@ -92,7 +92,7 @@ export default function VisitResult({ selection, calendar, pool, visit, usual })
   )
   return <>
     <VisitEstimate pool={pool} calendar={calendar} visit={visit} loading={usual.isLoading}
-      failed={usual.isError} showTime={!selection.compare} />
-    {!selection.compare && visit.lanes && <LanePlan lanes={visit.lanes} />}
+      failed={usual.isError} />
+    {visit.lanes && <LanePlan lanes={visit.lanes} />}
   </>
 }

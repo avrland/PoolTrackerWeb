@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { ageOf, availability, bestPool, hasCalendar, hours, quietHours, timeLabel, trend, visitAt, warsawNow } from '../planning.js'
+import { ageOf, availability, hasCalendar, hours, quietHours, timeLabel, trend, visitAt, warsawNow } from '../planning.js'
 
 const now = { day: '2026-12-19', minutes: 600, weekday: 6 }
 const pool = { id: 'small', lastKey: 'lastsmall', capacity: 30 }
@@ -33,16 +33,6 @@ it('requires explicit public skating and respects the session end', () => {
   expect(availability('ice', now, calendar).open).toBeFalsy()
   const skating = {...calendar, events:[{from:590, to:620, public:true}]}
   expect(availability('ice', now, skating)).toMatchObject({open:true, soon:true, end:620})
-})
-
-it('ranks by capacity and excludes ice, unavailable pools and imminent closing', () => {
-  const pools = [pool, {id:'sport',lastKey:'lastsport',capacity:120}, {id:'ice',lastKey:'lastice',capacity:300}]
-  const data = {lastsmall:9, lastsport:24, lastice:0}
-  const states = {small:{open:true}, sport:{open:true}, ice:{open:true}}
-  expect(bestPool(pools, data, states).id).toBe('sport')
-  states.sport.soon = true
-  expect(bestPool(pools, data, states).id).toBe('small')
-  expect(bestPool(pools, {}, states)).toBeUndefined()
 })
 
 it('uses an exact 30-minute measurement and never invents missing readings', () => {
