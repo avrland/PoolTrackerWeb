@@ -15,6 +15,9 @@ def check(state, now):
         raise ValueError('Forecast publication overdue')
     if now - datetime.fromisoformat(report['trained']) > timedelta(hours=26):
         raise ValueError('Daily training overdue')
+    daily = json.loads((state / 'daily.json').read_text())
+    if now - datetime.fromisoformat(daily['updated']) > timedelta(minutes=20):
+        raise ValueError('Daily report overdue')
 
 
 if __name__ == '__main__':

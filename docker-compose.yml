@@ -31,6 +31,7 @@ services:
       - .env
     volumes:
       - logs_data:/logs
+      - forecast_state:/forecast:ro
     restart: unless-stopped
 
   forecast:

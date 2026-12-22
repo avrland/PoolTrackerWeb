@@ -156,6 +156,26 @@ def summary(db, now, trained):
                 tomorrow=plan, planScores=scores('family', 'tomorrow'))
 
 
+def daily_report(db, now):
+    """Rebuild from the ledger so delayed readings also update earlier days."""
+    rows = db.execute("""
+        SELECT substr(target,1,10), pool, horizon, count(*), count(actual),
+               avg(abs(ml-actual)), avg(abs(baseline-actual)),
+               avg(abs(ml-actual) <= 5), avg(abs(baseline-actual) <= 5)
+        FROM predictions WHERE target <= ?
+        GROUP BY substr(target,1,10), pool, horizon
+        ORDER BY 1 DESC, horizon, pool
+    """, (str(now),))
+    fields = ('day', 'pool', 'horizon', 'due', 'scored', 'ml', 'base', 'hits', 'base_hits')
+    return dict(updated=stamp(now), rows=[dict(zip(fields, row, strict=True)) for row in rows])
+
+
+def publish(path, report):
+    tmp = path.with_suffix('.tmp')
+    tmp.write_text(json.dumps(report, allow_nan=False))
+    tmp.replace(path)
+
+
 def run(state, public, once):
     state.mkdir(parents=True, exist_ok=True)
     # A previous container's JSON must not pass the new worker's startup check.
@@ -183,11 +203,10 @@ def run(state, public, once):
             now = clock()
             with db:
                 predict(db, data, models, now)
-            tmp = state / 'forecast.tmp'
             report = summary(db, now, trained)
             report['latestReading'] = stamp(data.index[-1])
-            tmp.write_text(json.dumps(report, allow_nan=False))
-            tmp.replace(state / 'forecast.json')
+            publish(state / 'daily.json', daily_report(db, now))
+            publish(state / 'forecast.json', report)
             logging.info('Updated forecast, latest reading %s', data.index[-1])
             if once:
                 return

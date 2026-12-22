@@ -71,6 +71,8 @@ OMP_NUM_THREADS=1 python experiments/forecast/evaluate.py experiments/forecast/c
 
 ## Pilotaż w tle
 
+[Jak powstaje prognoza i jak oceniamy trafność](PRZEPLYW-PROGNOZ.md)
+
 ### Wdrożenie na działającym serwerze
 
 Z gałęzi pilotażu wyślij commity do repozytorium poleceniem `git push -u origin feature/pool-forecast-pilot`. Poniższe kroki wykonuj wyłącznie na serwerze, w katalogu działającego projektu Compose z jego dotychczasowym plikiem `.env`. Zachowaj tę samą nazwę projektu i pliki konfiguracji. Potrzebny jest Docker Compose v2 z obsługą `up --wait`.
@@ -83,23 +85,24 @@ git rev-parse HEAD
 docker compose ps db web scrapper
 ```
 
-2. Pobierz gałąź i zbuduj oba obrazy. Budowa sprawdza m.in. plik historii, obsługę prognoz, kontrolę stanu i widok React. Zatrzymaj wdrożenie przy błędzie dowolnego polecenia. Nie trzeba importować CSV, tworzyć tabel w PostgreSQL, zmieniać zmiennych środowiska ani dodawać zadania cron.
+2. Pobierz gałąź i zbuduj trzy obrazy. Budowa sprawdza m.in. plik historii, obsługę prognoz, kontrolę stanu i widok React. Zatrzymaj wdrożenie przy błędzie dowolnego polecenia. Nie trzeba importować CSV, tworzyć tabel w PostgreSQL, zmieniać zmiennych środowiska ani dodawać zadania cron.
 
 ```sh
 git fetch origin
 git switch feature/pool-forecast-pilot
 git pull --ff-only origin feature/pool-forecast-pilot
 docker compose config --quiet
-docker compose build forecast frontend
+docker compose build forecast web frontend
 ```
 
-3. Najpierw uruchom jedną instancję procesu prognoz. Przełącz frontend dopiero po uzyskaniu stanu `healthy`. Parametr `--no-deps` pozostawia istniejące usługi bez zmian. Przy pierwszej instalacji całej aplikacji zastosuj zamiast tego standardową procedurę z głównego README.
+3. Najpierw uruchom jedną instancję procesu prognoz. Zaktualizuj panel Django i frontend dopiero po uzyskaniu stanu `healthy`. Parametr `--no-deps` pozostawia istniejące usługi bez zmian. Przy pierwszej instalacji całej aplikacji zastosuj zamiast tego standardową procedurę z głównego README.
 
 ```sh
 docker compose up -d --no-deps --wait --wait-timeout 300 forecast
 docker compose logs --tail=30 forecast
-docker compose up -d --no-deps frontend
-docker compose ps forecast frontend
+docker compose up -d --no-deps web
+docker compose up -d --no-deps --force-recreate frontend
+docker compose ps forecast web frontend
 curl -fsSI https://basen.bialystok.pl/prognoza-test
 curl -fsS https://basen.bialystok.pl/api/forecast.json
 ```
@@ -108,9 +111,15 @@ curl -fsS https://basen.bialystok.pl/api/forecast.json
 
 Strona `/prognoza-test` nie ma odsyłacza w serwisie i ma ustawione noindex. Każdy znający adres może odczytać wyniki. Nginx udostępnia tylko plik podsumowania pod `/api/forecast.json`. Jeśli serwer korzysta z dodatkowego proxy lub CDN, przekaż oba adresy do istniejącego frontendu i wyłącz cache dla JSON.
 
+### Dzienna trafność w panelu
+
+Po zalogowaniu kontem superużytkownika wejdź w **Trafność prognoz** pod adresem `/admin/prognozy/`. Widok i eksport CSV wymagają tej samej sesji co statystyki. Sprawdź, czy po wylogowaniu ten adres przekierowuje do logowania. Kontener web odczytuje z wolumenu plik `daily.json` w trybie tylko do odczytu. Nie wystawiaj tego pliku przez proxy.
+
+Przy każdej aktualizacji proces forecast odtwarza dzienne zestawienie z zachowanych prognoz. Po północy czasu warszawskiego wczorajszy dzień przechodzi do historii. Raport dotyczy daty docelowej prognozy. Dane sprzed uruchomienia pilotażu służą wyłącznie do treningu. Dla każdej pływalni osobno porównujemy ML i statystykę na 30 minut. Rodzinna ma także odrębny wynik na kolejny dzień. MAE podajemy w osobach. Odsetek trafień obejmuje błędy do 5 osób włącznie. W CSV dodatni zysk oznacza mniejszy MAE modelu. Rzeczywiste zera wchodzą do obliczeń, brakujące pomiary i przyszłe terminy nie wchodzą. Ponowne uruchomienie z tym samym wolumenem zachowuje historię. Nie potrzeba crona ani nowej migracji Django.
+
 ### Wycofanie wdrożenia
 
-Zatrzymaj proces poleceniem `docker compose stop forecast` jeszcze na gałęzi pilotażu. Przywróć wcześniej zapisaną wersję kodu i wykonaj `docker compose up -d --no-deps --build frontend`. Zachowaj wolumen `forecast_state` na wypadek wznowienia pilotażu. Nie używaj `docker compose down -v`, bo usuwa również dane bazy projektu.
+Zatrzymaj proces poleceniem `docker compose stop forecast` jeszcze na gałęzi pilotażu. Przywróć wcześniej zapisaną wersję kodu i wykonaj `docker compose up -d --no-deps --build --force-recreate web frontend`. Zachowaj wolumen `forecast_state` na wypadek wznowienia pilotażu. Nie używaj `docker compose down -v`, bo usuwa również dane bazy projektu.
 
 ### Dane i harmonogram
 

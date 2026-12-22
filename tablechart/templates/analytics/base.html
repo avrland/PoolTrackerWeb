@@ -28,6 +28,9 @@ td progress{width:85px;margin-left:10px}
 .login{max-width:400px;margin:9vh auto;padding:30px}.login input,.login button{display:block;width:100%;margin:6px 0 18px}
 </style>
 <header><nav><a href="/"><img src="/assets/img/logo.png" width="38" alt="">PoolTracker</a>
-{% if user.is_superuser %}<form action="/admin/logout/" method="post">{% csrf_token %}<button>Wyloguj</button></form>{% endif %}</nav></header>
+{% if user.is_superuser %}
+<a href="/admin/">Ruch w serwisie</a>
+<a href="/admin/prognozy/">Trafność prognoz</a>
+<form action="/admin/logout/" method="post">{% csrf_token %}<button>Wyloguj</button></form>{% endif %}</nav></header>
 <main>{% block content %}{% endblock %}</main>
 </html>

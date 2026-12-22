@@ -1,0 +1,56 @@
+{% extends "analytics/base.html" %}
+{% block content %}
+<h1>Trafność prognoz</h1>
+{% if unavailable %}
+<section role="alert">Brak raportu. Sprawdź, czy usługa forecast opublikowała plik daily.json i czy jest dostępny dla usługi web.</section>
+{% else %}
+<p>Aktualizacja {{ updated }} · czas warszawski</p>
+{% if stale %}<section role="alert">Raport nie był aktualizowany od ponad 20 minut. Wyniki mogą być niepełne.</section>{% endif %}
+<form class="tools">
+<label>Okres
+<select name="days">
+<option value="1" {% if period == '1' %}selected{% endif %}>Dzisiaj</option>
+<option value="7" {% if period == '7' %}selected{% endif %}>7 dni</option>
+<option value="30" {% if period == '30' %}selected{% endif %}>30 dni</option>
+<option value="90" {% if period == '90' %}selected{% endif %}>90 dni</option>
+<option value="all" {% if period == 'all' %}selected{% endif %}>Od początku</option>
+</select></label>
+<label>Prognoza
+<select name="series">
+<option value="all">Wszystkie</option>
+{% for key,label in choices.items %}<option value="{{ key }}" {% if series == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
+</select></label>
+<button>Pokaż</button>
+<a class="download" href="?days={{ period }}&amp;series={{ series }}&amp;format=csv">Pobierz CSV</a>
+</form>
+<div class="metrics">
+<div class="box hero">Ocenione prognozy<strong>{{ scored }}</strong></div>
+<div class="box">Bez pomiaru po terminie<strong>{{ missing }}</strong></div>
+</div>
+<p>MAE to średni błąd bezwzględny w osobach. Wygrywa metoda z niższym błędem. Trafienie oznacza różnicę do 5 osób włącznie. Obie metody oceniamy na tych samych pomiarach przed zaokrągleniem prognoz.</p>
+<p>Liczy się dzień prognozowanej wizyty. Uwzględniamy tylko terminy, które już minęły. Spóźnione pomiary uzupełniają historię.</p>
+{% regroup rows by day as days %}
+{% for group in days %}
+<section>
+<div class="tools">
+<h2>{{ group.grouper|date:"d.m.Y" }}{% if group.list.0.partial %} · dzień w toku{% endif %}</h2>
+</div>
+<div class="scroll" tabindex="0" role="region" aria-label="Wyniki {{ group.grouper|date:'d.m.Y' }}">
+<table>
+<thead><tr><th>Prognoza</th><th>Ocenione / terminy</th><th>MAE ML</th><th>MAE stat.</th><th>Lepsza metoda</th><th>ML ±5</th><th>Stat. ±5</th></tr></thead>
+<tbody>
+{% for row in group.list %}
+<tr><th scope="row">{{ row.label }}</th><td>{{ row.scored }} / {{ row.due }}</td>
+{% if row.scored %}
+<td>{{ row.ml|floatformat:2 }}</td><td>{{ row.base|floatformat:2 }}</td>
+<td><b>{{ row.winner }}</b></td><td>{{ row.hits|floatformat:1 }}%</td><td>{{ row.base_hits|floatformat:1 }}%</td>
+{% else %}
+<td colspan="5">{% if row.due %}Brak pomiarów{% else %}Brak prognoz do oceny{% endif %}</td>
+{% endif %}</tr>
+{% endfor %}
+</tbody></table>
+</div>
+</section>
+{% endfor %}
+{% endif %}
+{% endblock %}

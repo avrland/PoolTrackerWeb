@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 import pandas as pd
 
 from health import check
-from worker import HALF, POOLS, features, ingest, init, predict, read, record, stamp, summary
+from worker import HALF, POOLS, daily_report, features, ingest, init, predict, read, record, stamp, summary
 
 
 class Fixed:
@@ -17,6 +17,25 @@ class Fixed:
 
 
 class Pilot(unittest.TestCase):
+    def test_daily_results_use_target_day_and_matched_observations(self):
+        first = self.now + HALF
+        second = first + HALF
+        tomorrow = first + pd.Timedelta(days=1)
+        for target in (first, second):
+            record(self.db, 'family', target, '30m', self.now, 6, 5, 6)
+        record(self.db, 'family', tomorrow, 'tomorrow', self.now, None, 7, 9)
+        ingest(self.db, [(first, 1, 0, 0)], first)
+        today, = daily_report(self.db, first)['rows']
+        self.assertEqual((today['due'], today['scored'], today['hits'], today['base_hits']), (1, 1, 1, 0))
+        following, today = daily_report(self.db, tomorrow)['rows']
+        self.assertEqual((following['day'], following['horizon']), ('2026-12-21', 'tomorrow'))
+        self.assertIsNone(following['ml'])
+        self.assertEqual((today['due'], today['scored'], today['ml']), (2, 1, 5))
+        ingest(self.db, [(second, 1, 5, 0)], tomorrow)
+        following, today = daily_report(self.db, tomorrow)['rows']
+        self.assertEqual((today['scored'], today['ml'], today['base'], today['base_hits']), (2, 2.5, 3.5, .5))
+        self.assertNotIn('rows', summary(self.db, tomorrow, tomorrow))
+
     def test_seed_in_image(self):
         data = read(Path(__file__).with_name('seed.csv.gz'))
         self.assertTrue(data.index.is_unique and data.index.is_monotonic_increasing)
@@ -31,6 +50,11 @@ class Pilot(unittest.TestCase):
             started.touch()
             now = self.now.tz_localize('Europe/Warsaw')
             snapshot.write_text(json.dumps(summary(self.db, self.now, self.now)))
+            daily = state / 'daily.json'
+            daily.write_text(json.dumps(daily_report(self.db, self.now - HALF)))
+            with self.assertRaisesRegex(ValueError, 'Daily report overdue'):
+                check(state, now)
+            daily.write_text(json.dumps(daily_report(self.db, self.now)))
             check(state, now)
             with self.assertRaisesRegex(ValueError, 'publication overdue'):
                 check(state, now + pd.Timedelta(minutes=21))

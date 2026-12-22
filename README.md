@@ -205,6 +205,10 @@ Wyniki są orientacyjne. Skrypt pomija DNT i GPC, a serwer filtruje znane boty.
 Czas zapisuje się przy zmianie planszy, widoczności i zamknięciu relacji.
 CSV zawiera dzienne agregaty z wybranego okresu, według czasu w Warszawie.
 
+Po wdrożeniu pilotażu dzienne oceny ML i statystyki są w zakładce
+[Trafność prognoz](https://basen.bialystok.pl/admin/prognozy/).
+[Instrukcja dla administratora](experiments/forecast/README.md#dzienna-trafność-w-panelu).
+
 ## Pool forecast pilot
 
 The separate `forecast` service trains daily and compares predictions with later measurements.
