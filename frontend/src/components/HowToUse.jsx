@@ -12,11 +12,11 @@ export default function HowToUse() {
       <ul className="flex flex-col gap-3 font-body-sm text-[13px] text-on-surface-variant">
         <li className="flex items-start gap-3">
           <Icon name="location_on" variant="rounded" size={18} className="text-primary/60 mt-0.5" />
-          Wybierz „Porównaj pływalnie” i ustaw dzień, godzinę wejścia oraz długość wizyty. Zobaczysz, ile torów będzie bez rezerwacji i jakie jest zwykle obłożenie.
+          Wybierz kafelek pływalni. W sekcji „Zaplanuj wizytę” ustaw dzień, godzinę wejścia i długość wizyty. Zobaczysz, ile torów będzie bez rezerwacji i jakie jest zwykle obłożenie.
         </li>
         <li className="flex items-start gap-3">
           <Icon name="calendar_month" variant="rounded" size={18} className="text-primary/60 mt-0.5" />
-          Otwórz szczegóły obiektu, żeby sprawdzić numery torów. Po wybraniu dostępnego terminu możesz skopiować link lub pobrać wpis do kalendarza.
+          Po wybraniu dostępnego terminu możesz sprawdzić numery torów, skopiować link do wizyty lub pobrać wpis do kalendarza.
         </li>
         <li className="flex items-start gap-3">
           <Icon name="touch_app" variant="rounded" size={18} className="text-primary/60 mt-0.5" />

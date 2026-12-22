@@ -9,7 +9,6 @@ import ErrorBoundary from '../components/ErrorBoundary.jsx'
 import HowToUse from '../components/HowToUse.jsx'
 import FAQ from '../components/FAQ.jsx'
 import CurrentStatus from '../components/CurrentStatus.jsx'
-import VisitComparison from '../components/VisitComparison.jsx'
 
 export default function Dashboard() {
   return (
@@ -26,9 +25,6 @@ export default function Dashboard() {
 
         <ErrorBoundary>
           <FacilityGrid />
-        </ErrorBoundary>
-        <ErrorBoundary>
-          <VisitComparison />
         </ErrorBoundary>
       </section>
 

@@ -1,5 +1,5 @@
 import { usePlanning } from '../contexts/Planning.jsx'
-import { availability, bestPool, isCount, trend } from '../planning.js'
+import { availability, isCount, trend } from '../planning.js'
 import Icon from './Icon.jsx'
 import { Link, useLocation } from 'react-router-dom'
 import useCurrentData from '../hooks/useCurrentData.js'
@@ -12,18 +12,7 @@ export default function FacilityGrid() {
   const { data, status, hasCurrentData, isError, refetch, paused } = useCurrentData()
 
   const loading = status === 'loading'
-  const states = Object.fromEntries(POOLS.map(p => [p.id, availability(p.id, now, calendars[p.id])]))
-  const pick = status === 'live' && bestPool(POOLS, data, states)
   return <>
-    {pick && <Link to={`/pool/${pick.id}`} state={{ dashboardKey: location.key, origin: pick.id }}
-      className="glass-panel flex items-center justify-between gap-3 p-4 md:px-6 border border-primary/30 hover:border-primary">
-      <div>
-        <p className="text-xs font-semibold text-primary uppercase tracking-wider">Gdzie teraz popływać?</p>
-        <p className="font-bold text-lg mt-1">{pick.label} · {data[pick.pctKey]}%</p>
-        <p className="text-sm text-on-surface-variant">{data[pick.lastKey]} z {pick.capacity} osób · {states[pick.id].label}</p>
-      </div>
-      <Icon name="arrow_forward" variant="rounded" size={24} />
-    </Link>}
     {!loading && !hasCurrentData && (isError || paused ?
       <div role="alert" className="text-error text-center">
         {paused ? 'Brak połączenia. Wznowimy pobieranie po powrocie do sieci.' : 'Nie udało się pobrać pomiarów.'}{' '}
@@ -35,7 +24,7 @@ export default function FacilityGrid() {
         const { id, label, address, lastKey, pctKey } = pool
         const value = hasCurrentData ? data[lastKey] : null
         const measured = isCount(value) && isCount(data?.[pctKey])
-        const state = states[id]
+        const state = availability(id, now, calendars[id])
         const percent = measured ? data[pctKey] : null
         const colorClass = occupancyColor(percent)
 

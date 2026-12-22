@@ -5,6 +5,8 @@ from datetime import datetime, time, timedelta
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
+import requests
+from django.conf import settings
 from django.contrib.auth import logout
 from django.contrib.auth.forms import AuthenticationForm
 from django.contrib.auth.views import LoginView
@@ -29,6 +31,29 @@ SOURCES = {"banner": "Baner", "facebook": "Facebook", "internal": "Z serwisu",
 SLIDES = ["Powitanie", "Rekord łączny", "Trzy pływalnie", "Rytm dnia", "Za kulisami", "Podsumowanie"]
 
 
+def verify_turnstile(token):
+    if not token or len(token) > 2048:
+        return False
+    try:
+        response = requests.post(
+            "https://challenges.cloudflare.com/turnstile/v0/siteverify",
+            data={"secret": settings.TURNSTILE_SECRET_KEY, "response": token},
+            timeout=(2, 3),
+            allow_redirects=False,
+        )
+        if response.status_code != 200:
+            return False
+        result = response.json()
+    except (requests.RequestException, ValueError):
+        return False
+    return (
+        isinstance(result, dict)
+        and result.get("success") is True
+        and result.get("hostname") == settings.TURNSTILE_HOSTNAME
+        and result.get("action") == "admin_login"
+    )
+
+
 class AdminForm(AuthenticationForm):
     def confirm_login_allowed(self, user):
         super().confirm_login_allowed(user)
@@ -39,6 +64,23 @@ class AdminForm(AuthenticationForm):
 class SignIn(LoginView):
     template_name = "analytics/login.html"
     authentication_form = AdminForm
+
+    http_method_names = ["get", "head", "post", "options"]
+
+    def dispatch(self, request, *args, **kwargs):
+        site = settings.TURNSTILE_SITE_KEY
+        secret = settings.TURNSTILE_SECRET_KEY
+        local = settings.DEBUG and not site and not secret
+        if not local and not (site and secret and settings.TURNSTILE_HOSTNAME):
+            return HttpResponse("Logowanie tymczasowo niedostępne.", status=503)
+        self.extra_context = {"turnstile_site_key": site}
+        return super().dispatch(request, *args, **kwargs)
+
+    def post(self, request, *args, **kwargs):
+        if settings.TURNSTILE_SITE_KEY and not verify_turnstile(request.POST.get("cf-turnstile-response")):
+            context = self.get_context_data(form=self.authentication_form(), verification_failed=True)
+            return self.render_to_response(context, status=403)
+        return super().post(request, *args, **kwargs)
 
     def get_success_url(self):
         return "/admin/"

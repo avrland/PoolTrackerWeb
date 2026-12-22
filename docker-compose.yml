@@ -31,9 +31,27 @@ services:
       - .env
     volumes:
       - logs_data:/logs
+      - forecast_state:/forecast:ro
+    restart: unless-stopped
+
+  forecast:
+    build: ./experiments/forecast
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+      DB_NAME: ${DB_NAME}
+    volumes:
+      - forecast_state:/state
     restart: unless-stopped
 
   frontend:
+    volumes:
+      - forecast_state:/forecast:ro
     build: ./frontend
     container_name: pooltracker-frontend
     depends_on:
@@ -77,4 +95,5 @@ services:
 
 volumes:
   postgres_data:
+  forecast_state:
   logs_data:

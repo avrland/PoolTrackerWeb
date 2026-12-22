@@ -18,7 +18,7 @@ export default function FAQ() {
             2. Jak wybrać inny dzień dla danych historycznych?
           </h4>
           <p className="font-body-sm text-[13px] text-on-surface-variant leading-relaxed pl-3.5">
-            Kalendarz nad pierwszym wykresem pokazuje dane z konkretnej daty. Na drugim wykresie wybierz dzień tygodnia, np. poniedziałek, aby zobaczyć średnią z ostatnich 14 pełnych dni.
+            Kalendarz nad pierwszym wykresem pokazuje dane z konkretnej daty. Na drugim wykresie wybierz dzień tygodnia. Jeśli wybierzesz poniedziałek, zobaczysz średnią z poniedziałków z ostatnich 4 tygodni, bez dzisiejszych pomiarów.
           </p>
         </div>
         <div>
@@ -45,7 +45,7 @@ export default function FAQ() {
             Godziny w planerze podajemy według czasu w Polsce. Przed wyjściem sprawdź aktualny grafik BOSiR.
           </p>
         </div>
-        <p className="text-sm text-on-surface-variant">Pomiar odbywa się co 15 minut. Po 20 minutach dane uznajemy za nieaktualne. Polecamy pływalnię o najniższym procencie zajętości spośród dostępnych z ponad 30 minutami do zamknięcia.</p>
+        <p className="text-sm text-on-surface-variant">Pomiar odbywa się co 15 minut. Po 20 minutach dane uznajemy za nieaktualne.</p>
       </div>
     </details>
   )

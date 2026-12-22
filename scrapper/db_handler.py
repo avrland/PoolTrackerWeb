@@ -14,7 +14,7 @@ from sqlalchemy.engine import URL
 
 logger = logging.getLogger(__name__)
 WARSAW = ZoneInfo("Europe/Warsaw")
-HISTORY_DAYS = 14
+HISTORY_WINDOW = timedelta(weeks=4)
 POOLS = ("sport", "family", "small", "ice")
 WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 
@@ -80,7 +80,7 @@ def insert_stats(
 
 
 def get_pools_data(as_of: date | None = None) -> pd.DataFrame | None:
-    """Load 14 complete Warsaw days before as_of (default today), or None on failure."""
+    """Load complete Warsaw days in the history window before as_of (default today), or None on failure."""
     engine = None
 
     try:
@@ -107,7 +107,7 @@ def get_pools_data(as_of: date | None = None) -> pd.DataFrame | None:
 
         with engine.connect() as connection:
             df = pd.read_sql(query, connection, params={
-                "start": today - timedelta(days=HISTORY_DAYS), "end": today,
+                "start": today - HISTORY_WINDOW, "end": today,
             })
 
         return df
