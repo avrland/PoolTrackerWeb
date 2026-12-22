@@ -173,7 +173,18 @@ A restore drill remains unverified for this branch.
 
 ## Panel statystyk i Wrapped
 
-Po wdrożeniu zmian na serwerze uruchom w katalogu projektu:
+Przed wdrożeniem utwórz w Cloudflare Turnstile widget Managed dla
+`basen.bialystok.pl`. W głównym pliku `.env` ustaw `TURNSTILE_API_KEY` (publiczny Site Key widgetu)
+i `TURNSTILE_SECRET_KEY`. Dla innej domeny ustaw również `TURNSTILE_HOSTNAME`
+(bez protokołu i portu). Sekret powinien pozostać na serwerze. Kontener web
+potrzebuje dostępu HTTPS do `challenges.cloudflare.com`.
+
+Bez pełnej konfiguracji logowanie zwraca 503. Tylko lokalnie przy
+`DJANGO_DEBUG=True` i obu pustych kluczach można logować się bez widgetu.
+Po wdrożeniu sprawdź logowanie w oknie prywatnym. Błąd weryfikacji lub
+niedostępność Cloudflare powoduje 403 przed sprawdzeniem hasła.
+
+Aby wdrożyć zmiany, uruchom w katalogu projektu:
 
 ```sh
 docker compose up -d --build web frontend
@@ -184,8 +195,11 @@ docker compose exec web python manage.py createsuperuser
 Kontener web uruchamia migracje przy starcie. Pomiń ostatnią komendę, jeśli masz
 już konto superużytkownika. Hasło wpisz w terminalu. Panel działa pod
 `https://basen.bialystok.pl/admin/`. Używaj HTTPS. Proxy przed Nginx musi
-ustawiać X-Forwarded-Proto na https dla ruchu HTTPS. Nginx ogranicza próby
-logowania wspólnie dla panelu. Sesja Django wygasa po 30 minutach lub po
+ustawiać X-Forwarded-Proto na https dla ruchu HTTPS. Ogranicz dostęp do portu 8008 do zaufanego proxy.
+Nginx dla `/admin/` dopuszcza średnio 3 żądania/s na adres bezpośredniego
+klienta (za proxy może być wspólny) i 12/s łącznie. Dla POST logowania
+obowiązuje dodatkowo wspólny limit 6/min. Po wyczerpaniu zapasu krótkiej
+serii (odpowiednio 10, 24 i 5) serwer zwraca 429. Sesja Django wygasa po 30 minutach lub po
 zamknięciu przeglądarki. Panel nie jest publicznym formularzem rejestracji.
 
 Zbieranie danych zaczyna się po wdrożeniu. Test ręczny: otwórz stronę główną

@@ -1,7 +1,7 @@
 from uuid import uuid4
 
 from django.contrib.auth import get_user_model
-from django.test import Client, TestCase
+from django.test import Client, TestCase, override_settings
 
 from .models import PageView
 
@@ -15,6 +15,7 @@ class AnalyticsTests(TestCase):
         return self.client.post("/api/analytics/", self.payload | changes, content_type="application/json",
                                 headers={"Sec-Fetch-Site": "same-origin"})
 
+    @override_settings(DEBUG=True, TURNSTILE_SITE_KEY="", TURNSTILE_SECRET_KEY="")
     def test_requires_superuser_and_post_logout(self):
         self.assertEqual(self.client.get("/admin/?format=csv").status_code, 302)
         self.assertContains(self.client.get("/admin/login/"), "Login")
