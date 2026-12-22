@@ -4,7 +4,7 @@ const selectStyle = 'rounded-xl min-w-0 w-full bg-surface-control border border-
 const labelStyle = 'flex flex-col gap-1.5 text-sm font-medium min-w-0'
 
 export default function VisitControls({ selection }) {
-  const { dates, when, duration, start, update, options, compare } = selection
+  const { dates, when, duration, start, update, options } = selection
   return (
     <div className="grid sm:grid-cols-2 md:grid-cols-[1fr_1fr_1.25fr] gap-3 mt-4">
       <label className={labelStyle}>
@@ -18,7 +18,7 @@ export default function VisitControls({ selection }) {
         Godzina wejścia
         <select className={selectStyle} ref={selection.timeInput} value={start === null ? '' : timeLabel(start)}
           onChange={event => update({ start: options.find(t => timeLabel(t) === event.target.value) ?? null })}>
-          {!compare && <option value="">Najlepsze pory</option>}
+          <option value="">Najlepsze pory</option>
           {options.map(minute => (
             <option key={minute} value={timeLabel(minute)} disabled={minute < when.minutes || minute + duration > 1440}>
               {timeLabel(minute)}
@@ -47,8 +47,8 @@ export function ExpiredVisit({ selection }) {
   return (
     <div role="status" className="text-sm mt-4">
       Wybierz nowy termin. Poprzedni minął lub jest poza zakresem grafiku.{' '}
-      <button type="button" className="text-primary underline font-semibold" onClick={selection.nearest}>
-        {selection.compare ? 'Sprawdź najbliższy termin' : 'Pokaż dzisiejsze propozycje'}
+      <button type="button" className="text-primary underline font-semibold" onClick={selection.showToday}>
+        Pokaż dzisiejsze propozycje
       </button>
     </div>
   )

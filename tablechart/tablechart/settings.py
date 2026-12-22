@@ -13,7 +13,7 @@ https://docs.djangoproject.com/en/4.1/ref/settings/
 from pathlib import Path
 import os
 from corsheaders.defaults import default_headers
-from dotenv import load_dotenv
+from dotenv import dotenv_values, load_dotenv
 import json
 
 load_dotenv()
@@ -39,6 +39,18 @@ SECRET_KEY = os.getenv('SECRET_KEY')
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = os.getenv('DJANGO_DEBUG', 'False').lower() == 'true'
 ALLOWED_HOSTS = ['*']
+
+# Local tablechart/.env can shadow the project .env used by Compose.
+def _turnstile_settings():
+    project = dotenv_values(BASE_DIR.parent / '.env')
+
+    def read(name, default=''):
+        return (os.getenv(name, project.get(name, default)) or '').strip()
+
+    return read('TURNSTILE_API_KEY'), read('TURNSTILE_SECRET_KEY'), read('TURNSTILE_HOSTNAME', 'basen.bialystok.pl').lower()
+
+
+TURNSTILE_SITE_KEY, TURNSTILE_SECRET_KEY, TURNSTILE_HOSTNAME = _turnstile_settings()
 
 SESSION_COOKIE_AGE = 1800
 SESSION_EXPIRE_AT_BROWSER_CLOSE = True

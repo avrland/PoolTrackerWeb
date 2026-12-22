@@ -1,8 +1,9 @@
 from django.urls import path
-from . import views, planning, analytics
+from . import views, planning, analytics, forecast_reports
 
 urlpatterns = [
     path('admin/', analytics.report),
+    path('admin/prognozy/', forecast_reports.report),
     path('admin/login/', analytics.SignIn.as_view()),
     path('admin/logout/', analytics.sign_out),
     path('api/analytics/', analytics.collect),

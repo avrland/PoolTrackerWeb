@@ -6,14 +6,14 @@ and ice rink. It is part of [PoolTracker](https://github.com/avrland/PoolTracker
 - The dashboard shows the last measurement, its age and the change over 30 minutes.
   After 20 minutes or a failed refresh it labels the reading as stale. Gaps stay
   visible in charts, accessible tables and downloadable CSV files.
-- Browse dates with measurements or compare weekdays using the previous 14
+- Browse dates with measurements or compare weekdays using the previous 28
   complete days. The dashboard charts, tables and CSV files support both
   people and percentage of capacity. Facility charts can also compare the
   chosen date with the same weekday in the preceding eight weeks.
 - Plan a 45, 60 or 90 minute visit within the next seven calendar days, including
   today. Suggestions use BOSiR reservations and at least two days of observations
   for each quarter-hour. Check the linked schedule before leaving.
-- Compare all three pools at the same time. In the details, see which lanes
+- Open a pool’s details to see which lanes
   remain unreserved throughout the visit, copy a link or download an iCalendar
   event. Saving an event does not book a lane.
 
@@ -22,7 +22,7 @@ Times are local to `Europe/Warsaw`. The existing PostgreSQL column
 See the [dashboard specification](specs/007-reliable-pool-dashboard/spec.md),
 [API contracts](specs/007-reliable-pool-dashboard/contracts.md) and
 [verification results](specs/007-reliable-pool-dashboard/verification.md).
-The [comparison rules](specs/008-comparable-visits/spec.md) and
+The [visit planning rules](specs/008-comparable-visits/spec.md) and
 [checks](specs/008-comparable-visits/verification.md) cover visit links,
 lane changes, percentages and the new independent facility averages.
 
@@ -57,7 +57,7 @@ docker compose logs --tail 50 web scrapper
 ```
 
 For local use open [localhost on port 8008](http://localhost:8008).
-The Compose stack has five services.
+The Compose stack has six services.
 
 | Service | Role |
 | --- | --- |
@@ -65,6 +65,7 @@ The Compose stack has five services.
 | `web` | Django and Gunicorn on internal port 8000, with migrations and static collection on startup |
 | `db` | PostgreSQL 16 with a persistent volume |
 | `scrapper` | Collects readings every 15 minutes and refreshes weekday averages at 00:05 Warsaw time |
+| `forecast` | Trains daily and stores pool predictions and evaluation history in `forecast_state` |
 | `backup` | Writes compressed database backups to `./backups/` |
 
 On an empty database volume PostgreSQL runs
@@ -172,7 +173,18 @@ A restore drill remains unverified for this branch.
 
 ## Panel statystyk i Wrapped
 
-Po wdrożeniu zmian na serwerze uruchom w katalogu projektu:
+Przed wdrożeniem utwórz w Cloudflare Turnstile widget Managed dla
+`basen.bialystok.pl`. W głównym pliku `.env` ustaw `TURNSTILE_API_KEY` (publiczny Site Key widgetu)
+i `TURNSTILE_SECRET_KEY`. Dla innej domeny ustaw również `TURNSTILE_HOSTNAME`
+(bez protokołu i portu). Sekret powinien pozostać na serwerze. Kontener web
+potrzebuje dostępu HTTPS do `challenges.cloudflare.com`.
+
+Bez pełnej konfiguracji logowanie zwraca 503. Tylko lokalnie przy
+`DJANGO_DEBUG=True` i obu pustych kluczach można logować się bez widgetu.
+Po wdrożeniu sprawdź logowanie w oknie prywatnym. Błąd weryfikacji lub
+niedostępność Cloudflare powoduje 403 przed sprawdzeniem hasła.
+
+Aby wdrożyć zmiany, uruchom w katalogu projektu:
 
 ```sh
 docker compose up -d --build web frontend
@@ -183,8 +195,11 @@ docker compose exec web python manage.py createsuperuser
 Kontener web uruchamia migracje przy starcie. Pomiń ostatnią komendę, jeśli masz
 już konto superużytkownika. Hasło wpisz w terminalu. Panel działa pod
 `https://basen.bialystok.pl/admin/`. Używaj HTTPS. Proxy przed Nginx musi
-ustawiać X-Forwarded-Proto na https dla ruchu HTTPS. Nginx ogranicza próby
-logowania wspólnie dla panelu. Sesja Django wygasa po 30 minutach lub po
+ustawiać X-Forwarded-Proto na https dla ruchu HTTPS. Ogranicz dostęp do portu 8008 do zaufanego proxy.
+Nginx dla `/admin/` dopuszcza średnio 3 żądania/s na adres bezpośredniego
+klienta (za proxy może być wspólny) i 12/s łącznie. Dla POST logowania
+obowiązuje dodatkowo wspólny limit 6/min. Po wyczerpaniu zapasu krótkiej
+serii (odpowiednio 10, 24 i 5) serwer zwraca 429. Sesja Django wygasa po 30 minutach lub po
 zamknięciu przeglądarki. Panel nie jest publicznym formularzem rejestracji.
 
 Zbieranie danych zaczyna się po wdrożeniu. Test ręczny: otwórz stronę główną
@@ -203,3 +218,12 @@ karty zwykle kończy sesję, a blokada pamięci powoduje liczenie sesji na dokum
 Wyniki są orientacyjne. Skrypt pomija DNT i GPC, a serwer filtruje znane boty.
 Czas zapisuje się przy zmianie planszy, widoczności i zamknięciu relacji.
 CSV zawiera dzienne agregaty z wybranego okresu, według czasu w Warszawie.
+
+Po wdrożeniu pilotażu dzienne oceny ML i statystyki są w zakładce
+[Trafność prognoz](https://basen.bialystok.pl/admin/prognozy/).
+[Instrukcja dla administratora](experiments/forecast/README.md#dzienna-trafność-w-panelu).
+
+## Pool forecast pilot
+
+The separate `forecast` service trains daily and compares predictions with later measurements.
+See [pilot setup, local preview and evaluation](experiments/forecast/README.md#pilotaż-w-tle).

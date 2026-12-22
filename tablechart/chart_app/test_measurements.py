@@ -171,7 +171,7 @@ class MeasurementsTests(SimpleTestCase):
         self.cursor.fetchall.return_value = [(*row, stamp)]
         for day in (0, 1):
             data = self.client.get(f"/update_chart/stats{day}").json()
-            self.assertEqual(data["period"], {"start": "2025-12-20", "end": "2026-01-02"})
+            self.assertEqual(data["period"], {"start": "2025-12-06", "end": "2026-01-02"})
         self.cursor.execute.assert_called_once()
         self.assertIn("update_datetime", self.cursor.execute.call_args.args[0])
 
