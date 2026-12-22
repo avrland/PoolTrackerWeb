@@ -7,6 +7,7 @@ COPY package*.json ./
 RUN npm ci
 
 COPY . .
+RUN npm run test:run -- src/tests/Forecast.test.jsx
 RUN npm run build
 
 # Stage 2: Serve with nginx

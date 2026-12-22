@@ -46,3 +46,10 @@ it('offers a retry when the worker has not published yet', () => {
   fireEvent.click(screen.getByRole('button'))
   expect(refetch).toHaveBeenCalledOnce()
 })
+
+it('distinguishes a stale database from a delayed worker', () => {
+  query.mockReturnValue({ data: { ...data, latestReading: '2026-12-19T20:45:00+01:00' } })
+  render(<Forecast />)
+  expect(screen.getByText(/Ostatni odczyt w historii pochodzi z 19.12.2026/)).toBeVisible()
+  expect(screen.queryByRole('alert')).toBeNull()
+})

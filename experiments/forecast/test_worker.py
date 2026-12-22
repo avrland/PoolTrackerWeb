@@ -1,9 +1,14 @@
+import json
+import os
 import sqlite3
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import pandas as pd
 
-from worker import HALF, POOLS, features, ingest, init, predict, record, summary
+from health import check
+from worker import HALF, POOLS, features, ingest, init, predict, read, record, stamp, summary
 
 
 class Fixed:
@@ -12,6 +17,35 @@ class Fixed:
 
 
 class Pilot(unittest.TestCase):
+    def test_seed_in_image(self):
+        data = read(Path(__file__).with_name('seed.csv.gz'))
+        self.assertTrue(data.index.is_unique and data.index.is_monotonic_increasing)
+        self.assertGreaterEqual(data.index[-1], pd.Timestamp('2026-12-19'))
+        self.assertTrue((data.count() > 500).all())
+
+    def test_health_requires_new_publication_and_recent_training(self):
+        with TemporaryDirectory() as folder:
+            state = Path(folder)
+            snapshot = state / 'forecast.json'
+            started = state / 'started'
+            started.touch()
+            now = self.now.tz_localize('Europe/Warsaw')
+            snapshot.write_text(json.dumps(summary(self.db, self.now, self.now)))
+            check(state, now)
+            with self.assertRaisesRegex(ValueError, 'publication overdue'):
+                check(state, now + pd.Timedelta(minutes=21))
+            snapshot.write_text(json.dumps(summary(self.db, self.now, self.now - pd.Timedelta(days=2))))
+            with self.assertRaisesRegex(ValueError, 'training overdue'):
+                check(state, now)
+            os.utime(snapshot, (1, 1))
+            with self.assertRaisesRegex(ValueError, 'Waiting'):
+                check(state, now)
+
+    def test_repeated_warsaw_hour(self):
+        for fold, offset in [(0, '+02:00'), (1, '+01:00')]:
+            t = pd.Timestamp('2026-10-25 02:15').replace(fold=fold)
+            self.assertTrue(stamp(t).endswith(offset))
+
     def setUp(self):
         self.db = sqlite3.connect(':memory:')
         self.addCleanup(self.db.close)

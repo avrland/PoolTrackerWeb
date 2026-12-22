@@ -83,6 +83,7 @@ export default function Forecast() {
   if (isLoading) return <p role="status">Ładowanie prognoz…</p>
   if (!data) return <p role="alert">Brak danych pilotażu. <button className="text-primary underline" onClick={() => refetch()}>Spróbuj ponownie</button></p>
   const stale = isError || Date.now() - Date.parse(data.updated) > 20 * 60000
+  const missingInput = data.latestReading && Date.now() - Date.parse(data.latestReading) > 20 * 60000
   return <>
     <meta name="robots" content="noindex,nofollow" />
     <section className="space-y-4">
@@ -90,6 +91,7 @@ export default function Forecast() {
       <h2 className="text-3xl font-bold">Obłożenie 30 minut po pomiarze</h2>
       <p className="text-sm">Aktualizacja {date(data.updated)} o {time(data.updated)} · Ostatni trening {date(data.trained)} o {time(data.trained)} · Czas polski</p>
       {stale && <p role="alert">Brak świeżej aktualizacji. Wyniki historyczne mogą być niepełne.</p>}
+      {!stale && missingInput && <p role="status">Ostatni odczyt w historii pochodzi z {date(data.latestReading)} z godziny {time(data.latestReading)}. Czekamy na nowe pomiary.</p>}
       <div className="grid gap-4 lg:grid-cols-3">
         {pools.map(pool => <PoolCard key={pool.id} pool={pool} entry={data.pools[pool.id]} now={stale ? Infinity : Date.now()} />)}
       </div>

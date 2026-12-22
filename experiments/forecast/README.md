@@ -71,7 +71,48 @@ OMP_NUM_THREADS=1 python experiments/forecast/evaluate.py experiments/forecast/c
 
 ## Pilotaż w tle
 
-Po zbudowaniu usług `docker compose up -d --build forecast frontend` bezpośredni adres to `/prognoza-test`. Strona nie ma odsyłacza w serwisie i ma ustawione noindex. Każdy znający adres może odczytać wyniki. Nginx udostępnia tylko plik podsumowania pod `/api/forecast.json`.
+### Wdrożenie na działającym serwerze
+
+Z gałęzi pilotażu wyślij commity do repozytorium poleceniem `git push -u origin feature/pool-forecast-pilot`. Poniższe kroki wykonuj wyłącznie na serwerze, w katalogu działającego projektu Compose z jego dotychczasowym plikiem `.env`. Zachowaj tę samą nazwę projektu i pliki konfiguracji. Potrzebny jest Docker Compose v2 z obsługą `up --wait`.
+
+1. Sprawdź, czy katalog roboczy jest czysty i czy działają `db`, `web` i `scrapper`. Zapisz nazwę bieżącej gałęzi i identyfikator wdrożonego commita do ewentualnego powrotu.
+
+```sh
+git status -sb
+git rev-parse HEAD
+docker compose ps db web scrapper
+```
+
+2. Pobierz gałąź i zbuduj oba obrazy. Budowa sprawdza m.in. plik historii, obsługę prognoz, kontrolę stanu i widok React. Zatrzymaj wdrożenie przy błędzie dowolnego polecenia. Nie trzeba importować CSV, tworzyć tabel w PostgreSQL, zmieniać zmiennych środowiska ani dodawać zadania cron.
+
+```sh
+git fetch origin
+git switch feature/pool-forecast-pilot
+git pull --ff-only origin feature/pool-forecast-pilot
+docker compose config --quiet
+docker compose build forecast frontend
+```
+
+3. Najpierw uruchom jedną instancję procesu prognoz. Przełącz frontend dopiero po uzyskaniu stanu `healthy`. Parametr `--no-deps` pozostawia istniejące usługi bez zmian. Przy pierwszej instalacji całej aplikacji zastosuj zamiast tego standardową procedurę z głównego README.
+
+```sh
+docker compose up -d --no-deps --wait --wait-timeout 300 forecast
+docker compose logs --tail=30 forecast
+docker compose up -d --no-deps frontend
+docker compose ps forecast frontend
+curl -fsSI https://basen.bialystok.pl/prognoza-test
+curl -fsS https://basen.bialystok.pl/api/forecast.json
+```
+
+4. Sprawdź HTTP 200 na obu adresach. JSON zawiera `updated` (publikacja), `trained` (trening), `latestReading` (ostatni pomiar w historii) i trzy wpisy w `pools`. Kontrola stanu wymaga publikacji po uruchomieniu, odświeżenia w ostatnich 20 minutach i treningu w ostatnich 26 godzinach. Nie gwarantuje dopływu nowych pomiarów. Przy starych danych sprawdź `docker compose logs --tail=30 scrapper`. Po pierwszym trafieniu w termin prognozy i pobraniu odczytu powinny pojawić się wpisy w `recent` oraz wzrosnąć liczniki `scores.n`. Ocenę prognoz na jutro zobaczysz najwcześniej następnego dnia.
+
+Strona `/prognoza-test` nie ma odsyłacza w serwisie i ma ustawione noindex. Każdy znający adres może odczytać wyniki. Nginx udostępnia tylko plik podsumowania pod `/api/forecast.json`. Jeśli serwer korzysta z dodatkowego proxy lub CDN, przekaż oba adresy do istniejącego frontendu i wyłącz cache dla JSON.
+
+### Wycofanie wdrożenia
+
+Zatrzymaj proces poleceniem `docker compose stop forecast` jeszcze na gałęzi pilotażu. Przywróć wcześniej zapisaną wersję kodu i wykonaj `docker compose up -d --no-deps --build frontend`. Zachowaj wolumen `forecast_state` na wypadek wznowienia pilotażu. Nie używaj `docker compose down -v`, bo usuwa również dane bazy projektu.
+
+### Dane i harmonogram
 
 Proces forecast czyta PostgreSQL, a w wolumenie forecast_state przechowuje własną bazę SQLite z odczytami i prognozami. Nie zmienia schematu aplikacji. Kopia PostgreSQL nie obejmuje tego wolumenu. Należy zachować go przy aktualizacji. Pierwsze uruchomienie korzysta z dołączonej historii trzech pływalni do 19.12.2026 i późniejszych danych z bazy. Polecenie `python experiments/forecast/seed.py` odtwarza tę historię z plików użytych w badaniu.
 

@@ -27,7 +27,8 @@ def clock():
 
 
 def stamp(t):
-    return t.tz_localize(WARSAW).isoformat(timespec='seconds')
+    # Preserve the fold of the local clock during the repeated October hour.
+    return t.to_pydatetime().replace(tzinfo=WARSAW).isoformat(timespec='seconds')
 
 
 def public_rows():
@@ -41,7 +42,8 @@ def database_rows(since, now):
     import psycopg2
     with closing(psycopg2.connect(host=os.getenv('DB_HOST', 'db'), port=os.getenv('DB_PORT', '5432'),
                  dbname=os.environ['DB_NAME'], user=os.environ['DB_USER'],
-                 password=os.environ['DB_PASSWORD'], connect_timeout=10)) as db:
+                 password=os.environ['DB_PASSWORD'], connect_timeout=10,
+                 options='-c default_transaction_read_only=on -c statement_timeout=30000')) as db:
         with db.cursor() as cur:
             cur.execute('SELECT date, sport, family, small FROM "poolStats" '
                         'WHERE date >= %s AND date <= %s ORDER BY date', (since, now))
@@ -156,6 +158,8 @@ def summary(db, now, trained):
 
 def run(state, public, once):
     state.mkdir(parents=True, exist_ok=True)
+    # A previous container's JSON must not pass the new worker's startup check.
+    (state / 'started').touch()
     seed = read(Path(__file__).with_name('seed.csv.gz'))
     db = sqlite3.connect(state / 'pilot.sqlite')
     init(db)
@@ -180,7 +184,9 @@ def run(state, public, once):
             with db:
                 predict(db, data, models, now)
             tmp = state / 'forecast.tmp'
-            tmp.write_text(json.dumps(summary(db, now, trained), allow_nan=False))
+            report = summary(db, now, trained)
+            report['latestReading'] = stamp(data.index[-1])
+            tmp.write_text(json.dumps(report, allow_nan=False))
             tmp.replace(state / 'forecast.json')
             logging.info('Updated forecast, latest reading %s', data.index[-1])
             if once:
