@@ -1,6 +1,5 @@
 import useCurrentData from '../hooks/useCurrentData.js'
 import { isCount, people } from '../planning.js'
-import Icon from './Icon.jsx'
 
 function statusText({ data, status, freshness }, showTotal) {
   if (status === 'loading') return 'Ładowanie danych'
@@ -15,10 +14,10 @@ function statusText({ data, status, freshness }, showTotal) {
 
 export default function CurrentStatus({ showTotal = false, className = '' }) {
   const current = useCurrentData()
-  const { status, refetch, isFetching, hasCurrentData, data } = current
+  const { status, hasCurrentData, data } = current
   const live = status === 'live'
   return (
-    <div className={`items-center gap-2 ${className}`}>
+    <div className={`items-center ${className}`}>
       <span
         role="status"
         title={hasCurrentData ? `Ostatni pomiar · ${data.lastdate}` : undefined}
@@ -37,13 +36,6 @@ export default function CurrentStatus({ showTotal = false, className = '' }) {
         )}
         {statusText(current, showTotal)}
       </span>
-      {!showTotal && status !== 'loading' && (
-        <button type="button" onClick={() => refetch()} disabled={isFetching}
-          aria-label="Odśwież pomiary" title="Odśwież pomiary"
-          className="inline-flex items-center justify-center size-10 shrink-0 rounded-full bg-surface-glass/80 text-primary hover:bg-primary/10 disabled:opacity-60">
-          <Icon name="sync" size={20} className={isFetching ? 'motion-safe:animate-spin' : ''} />
-        </button>
-      )}
     </div>
   )
 }

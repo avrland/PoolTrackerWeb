@@ -49,7 +49,9 @@ function mount(children) {
   return () => view.rerender(tree())
 }
 
-it('marks a measurement stale only after minute 20 and uses the most recent refresh', async () => {
+it('marks a measurement stale only after minute 20 and updates automatically after five minutes', async ({ onTestFinished }) => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+  onTestFinished(() => { vi.useRealTimers() })
   clock.minutes = 620
   const rerender = mount(() => <><CurrentStatus /><FacilityGrid /></>)
   expect(await screen.findByText('Pomiar 20 min temu')).toBeInTheDocument()
@@ -57,7 +59,8 @@ it('marks a measurement stale only after minute 20 and uses the most recent refr
   rerender()
   expect(screen.getByText('Dane nieaktualne · 19.12.2026 10:00')).toBeInTheDocument()
   fetchCurrentData.mockResolvedValue({ ...current, lastdate: '19.12.2026 10:15', date: ['2026-12-19 10:15'] })
-  fireEvent.click(screen.getByRole('button', { name: 'Odśwież pomiary' }))
+  expect(screen.queryByRole('button', { name: 'Odśwież pomiary' })).not.toBeInTheDocument()
+  await act(async () => { await vi.advanceTimersByTimeAsync(5 * 60 * 1000) })
   expect(await screen.findByText('Pomiar 6 min temu')).toBeInTheDocument()
   expect(fetchCurrentData).toHaveBeenCalledTimes(2)
 })
