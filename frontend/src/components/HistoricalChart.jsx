@@ -14,6 +14,9 @@ const DAY_NAMES_FULL = [
   'Poniedziałek', 'Wtorek', 'Środa', 'Czwartek', 'Piątek', 'Sobota', 'Niedziela',
 ]
 
+const REFRESH_MS = 5 * 60 * 1000
+const formatDay = day => day.split('-').reverse().join('.')
+
 export default function HistoricalChart() {
   const { theme } = useTheme()
   const { now } = usePlanning()
@@ -21,23 +24,30 @@ export default function HistoricalChart() {
   const [percent, setPercent] = useState(false)
   const selectedDay = choice ?? (now.weekday + 6) % 7
 
-  const { data, isLoading, isError, refetch } = useQuery({
+  // Shift the Warsaw calendar date without depending on the browser time zone.
+  const yesterday = new Date(Date.parse(now.day) - 86400000).toISOString().slice(0, 10)
+  const needsRefresh = result => result?.period?.end !== yesterday
+
+  const { data, isLoading, isError, refetch, isFetching } = useQuery({
     // The collector refreshes the weekday averages at 00:05 Warsaw time.
-    queryKey: ['historical', selectedDay, now.day, now.minutes >= 10],
+    queryKey: ['historical', selectedDay, now.day],
     queryFn: () => fetchHistoricalData(selectedDay),
-    staleTime: 24 * 60 * 60 * 1000,
+    staleTime: query => needsRefresh(query.state.data) ? REFRESH_MS : Infinity,
+    refetchInterval: query => needsRefresh(query.state.data) ? REFRESH_MS : false,
   })
 
   const { categories, series, hasData } = dashboardSeries(data, { historical: true, percent })
   const title = percent ? 'Średnia zajętość w % pojemności' : 'Średnia liczba osób'
-  const caption = `${title} · ${DAY_NAMES_FULL[selectedDay]} · ostatnie 14 dni`
+  const period = data?.period
+  const range = period ? `${formatDay(period.start)} – ${formatDay(period.end)}` : 'Okres średnich nieznany'
+  const caption = `${title} · ${DAY_NAMES_FULL[selectedDay]} · ${range}`
 
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap gap-3 justify-between items-center border-b border-surface-variant/40 pb-4">
         <h3 className="font-headline-sm text-lg font-semibold">
           {title}
-          <span className="block text-sm font-medium text-on-surface-variant">Ostatnie 14 pełnych dni</span>
+          {data && <span className="block text-sm font-medium text-on-surface-variant">{range}</span>}
         </h3>
         <ChartUnits label="Jednostka wykresu średnich" percent={percent} onChange={setPercent} />
       </div>
@@ -59,8 +69,15 @@ export default function HistoricalChart() {
         ))}
       </nav>
 
+      {data && (isError || needsRefresh(data)) && (
+        <div className="flex flex-wrap items-center gap-2 text-sm text-on-surface-variant">
+          <span role="status">{period || isError ? 'Dane nieaktualne' : 'Nie można potwierdzić aktualności średnich'}</span>
+          <button type="button" disabled={isFetching} onClick={() => refetch()} className="font-semibold underline">
+            Odśwież średnie
+          </button>
+        </div>
+      )}
       <div className="w-full h-[280px] relative" aria-busy={isLoading && !data}>
-        {isError && hasData && <span role="status" className="absolute top-0 right-0 z-10 text-xs text-on-surface-variant">Dane nieaktualne</span>}
         {isLoading && !data ? (
           <ChartSkeleton />
         ) : isError && !hasData ? (

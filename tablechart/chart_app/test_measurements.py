@@ -165,11 +165,29 @@ class MeasurementsTests(SimpleTestCase):
             self.assertEqual(self.client.get("/update_chart/stats1").json()["date_stat"], [])
         self.cursor.execute.assert_called_once()
 
+    def test_history_period_uses_the_snapshot_even_for_an_absent_weekday(self):
+        stamp = datetime(2026, 1, 3, 0, 20)
+        row = ("Monday", time(10), 1, 2, 3, 4)
+        self.cursor.fetchall.return_value = [(*row, stamp)]
+        for day in (0, 1):
+            data = self.client.get(f"/update_chart/stats{day}").json()
+            self.assertEqual(data["period"], {"start": "2025-12-20", "end": "2026-01-02"})
+        self.cursor.execute.assert_called_once()
+        self.assertIn("update_datetime", self.cursor.execute.call_args.args[0])
+
+    def test_unknown_period_for_empty_missing_or_mixed_timestamps(self):
+        row = ("Monday", time(10), 1, 2, 3, 4)
+        other = ("Tuesday", time(10), 1, 2, 3, 4)
+        for rows in ([], [(*row, None)], [(*row, NOW), (*other, NOW.replace(minute=20))]):
+            cache.clear()
+            self.cursor.fetchall.return_value = rows
+            self.assertIsNone(self.client.get("/update_chart/stats0").json()["period"])
+
     def test_null_history_values_are_valid_json_and_unusable_slots_are_skipped(self) -> None:
         self.cursor.fetchall.return_value = [
-            ("Monday", None, 1, 2, 3, 4),
-            ("Monday", time(10), 0, 10, None, -1),
-            ("Monday", time(11), 9, 0, 1, 2),
+            ("Monday", None, 1, 2, 3, 4, None),
+            ("Monday", time(10), 0, 10, None, -1, None),
+            ("Monday", time(11), 9, 0, 1, 2, None),
         ]
         data = self.client.get("/update_chart/stats0").json()
         self.assertEqual(data["date_stat"], ["10:00", "11:00"])
